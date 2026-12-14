@@ -20,7 +20,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
 header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:22px 0 14px}
-h1{font-weight:300;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0}
+h1{font-weight:700;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0}.ver{font-size:12px;font-weight:700;color:#3ddc97;margin-left:8px;vertical-align:middle;letter-spacing:.03em}
 nav{display:flex;flex-wrap:wrap;gap:4px;background:var(--p);padding:4px;border-radius:12px}
 nav a{color:var(--mut);text-decoration:none;padding:10px 16px;border-radius:9px;font-weight:600;min-height:44px;display:flex;align-items:center}
 nav a[aria-current=page]{background:var(--sky);color:#0a2540}
@@ -103,7 +103,7 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 @media(prefers-reduced-motion:reduce){.trk i{transition:none}}
 </style></head><body>
 <div class="wrap">
-<header><h1>Bills &amp; Income</h1>
+<header><h1>Bills &amp; Income<span class="ver">v1.1</span></h1>
 <nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
 <button class="sm pri" id="s-save" title="Save now to the file you opened">Save</button>
@@ -444,12 +444,12 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
   const rowsH=H.map(h=>`<tr><td><span class="nm">${h.key==='$CASH'?'Schwab cash':h.src==='manual'?esc(h.name):esc(h.key)}</span>${h.src==='manual'?' <span class="chip">added by hand</span>':''}<div class="tip">${h.src==='manual'?esc(h.m.note||''):esc(h.name)}</div></td>
     <td class="m num">${h.qty!=null?(+h.qty.toFixed(3)).toLocaleString('en-US'):''}</td><td class="m num">${fmt(h.value)}${h.ear?`<div class="tip">${fmt(h.ear)} held for savings goals</div>`:''}</td>
     <td class="m num ${h.cost>0&&h.value<h.cost?'neg':''}">${h.cost>0?fmt(h.value-h.cost)+`<div class="tip">${pctS((h.value-h.cost)/h.cost*100)}</div>`:''}</td><td>${h.alloc>0?chipsFor(h,sm):'<span class="tip">All held for savings goals</span>'}</td><td><button class="sm" data-hedit="${esc(h.key)}">Edit</button></td></tr>`).join('');
-  return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per"><button data-accts>Schwab Accounts</button>${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}${PF==='me'?'<button data-hnew>+ Add Holding</button>':''}</div></div>
+  return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per"><button data-accts>Schwab Accounts</button>${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}${PF==='me'?'<button data-hnew>+Add Outside Account</button>':''}</div></div>
   ${SCH||PF==='kids'?'':`<div class="card" style="margin-bottom:14px"><h3>Connect your Schwab account</h3><ol class="steps">
    <li>Wait until your app on developer.schwab.com shows <b>Ready For Use</b> (not “Approved – Pending”). Copy its App Key and Secret.</li>
    <li>Double-click <b>Update Schwab.bat</b> in your Bills App folder. The first run installs what it needs, asks for the App Key and Secret, then opens Schwab’s sign-in page. After you approve, Chrome may warn that 127.0.0.1 isn’t private: that’s the script’s own page, so click Advanced, then Proceed.</li>
    <li>${ghOn()?`The script uploads <b>schwab-data.json</b> to your private GitHub data repo. Back here, on your PC or phone, click <b>Reload Schwab Data</b>.`:`Back here, click <b>Link Schwab File</b> and choose <b>schwab-data.json</b> in the same folder.`} Run Update Schwab.bat whenever you want fresh numbers; Schwab asks you to sign in again about once a week.</li></ol>
-   <p class="tip">Until then you can add holdings by hand with + Add Holding.</p></div>`}
+   <p class="tip">Until then you can add cash held outside Schwab with +Add Outside Account.</p></div>`}
   <div class="strip"><div class="card"><h3>Invested</h3><div class="big">${fmt(total)}</div><div class="lab">counted toward your allocation</div></div>
   <div class="card"><h3>Gain on Schwab holdings</h3><div class="big ${gain<0?'neg':''}">${cost?fmt(gain):'—'}</div><div class="lab">${cost?pctS(gain/cost*100)+' over cost of '+fmt(cost):'shows once Schwab data is linked'}</div></div>
   ${PF==='kids'?`<div class="card yr"><h3>${kidSel==='all'||pfAccts().length!==1?'Accounts':'Account'}</h3><div class="lab">${pfAccts().map(a=>`${esc(kidName(a))} · <b>${esc(a.id)}</b> · ${fmt(a.value)}`).join('<br>')||'No accounts yet'}</div></div></div>`:`<div class="card yr"><h3>Held for savings goals</h3><div class="big" style="color:#fff">${fmt(ear)}</div><div class="lab">left out of the allocation. A holding is matched when a savings deposit is “Kept in” its symbol, such as SGOV.</div></div></div>`}
@@ -460,7 +460,7 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
   ${un>0.005?`<tr><td><span class="nm neg">Not assigned</span><div class="tip">Holdings, or parts of them, without a category</div></td><td></td><td></td><td class="m num">${fmt(un)}</td><td class="m num">${total?pctS(un/total*100):''}</td><td></td><td></td></tr>`:''}</tbody></table></div>
   <h2 style="margin:26px 0 10px;font-weight:300;font-size:28px">Holdings</h2>
   <div class="scroll"><table class="led inv"><thead><tr><th>Holding</th><th class="m">Shares</th><th class="m">Value</th><th class="m">Gain</th><th>Counts toward</th><th></th></tr></thead>
-  <tbody>${rowsH||`<tr><td colspan="6" class="empty">${PF==='kids'?'No holdings in these accounts yet.':'No holdings yet. Link your Schwab file or use + Add Holding.'}</td></tr>`}</tbody></table></div>${vChart()}`}
+  <tbody>${rowsH||`<tr><td colspan="6" class="empty">${PF==='kids'?'No holdings in these accounts yet.':'No holdings yet. Link your Schwab file, or use +Add Outside Account for cash held elsewhere.'}</td></tr>`}</tbody></table></div>${vChart()}`}
 
 function vKids(){const K=kidAccts();
   if(!SCH)return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per"><button data-schload>Reload Schwab Data</button></div></div><p class="empty">Your children’s accounts show here once Schwab data is loaded.</p>`;
@@ -485,7 +485,7 @@ function splitRow(r){return `<div class="sr"><select class="ss" aria-label="Cate
 function splitTotal(){const t=[...hf.querySelectorAll('.sp')].reduce((s,i)=>s+(num(i.value)||0),0);$('#h-tot').innerHTML=`Total ${pctS(t)}${t>100.05?' — <b class="neg">more than 100%</b>':t<99.95?' — the rest stays “Not assigned”':''}`}
 function openHold(key){hKey=key;hArm=false;const isNew=key==null,h=isNew?null:holdings().find(x=>x.key===key),man=isNew||h?.src==='manual',m=man&&!isNew?h.m:{name:'',value:'',note:''};
   const R=(isNew?[]:INV().maps[key]||[]);
-  hf.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">${isNew?'Add holding':esc(key==='$CASH'?'Schwab cash':man?m.name:key)}</h2>${!isNew&&!man?`<p class="tip" style="margin:0">${esc(h.name)} · ${fmt(h.value)}</p>`:''}
+  hf.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">${isNew?'Add outside account':esc(key==='$CASH'?'Schwab cash':man?m.name:key)}</h2>${!isNew&&!man?`<p class="tip" style="margin:0">${esc(h.name)} · ${fmt(h.value)}</p>`:''}
   ${man?`<div class="two"><div class="f"><label for="h-name">Name</label><input id="h-name" value="${esc(m.name)}" required placeholder="e.g. SoFi savings"></div><div class="f"><label for="h-val">Current value</label><input id="h-val" inputmode="decimal" value="${m.value||''}" placeholder="$0"></div></div>
   <div class="f"><label for="h-note">Note</label><input id="h-note" value="${esc(m.note||'')}" placeholder="Where it is held"></div>`:''}
   <div class="f"><label>Counts toward</label><div id="h-rows">${(R.length?R:[{sub:'',pct:100}]).map(splitRow).join('')}</div><div><button type="button" class="sm" data-sadd2>+ Add Split</button> <span class="tip" id="h-tot"></span></div></div>
