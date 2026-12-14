@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotes
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
 header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:22px 0 14px}
 h1{font-weight:300;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0}
-nav{display:flex;gap:4px;background:var(--p);padding:4px;border-radius:12px}
+nav{display:flex;flex-wrap:wrap;gap:4px;background:var(--p);padding:4px;border-radius:12px}
 nav a{color:var(--mut);text-decoration:none;padding:10px 16px;border-radius:9px;font-weight:600;min-height:44px;display:flex;align-items:center}
 nav a[aria-current=page]{background:var(--sky);color:#0a2540}
 button,.btn{font:inherit;font-weight:600;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ln);background:var(--p2);color:var(--ink);cursor:pointer}
@@ -33,7 +33,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:#0
 textarea{width:100%;min-height:70px;resize:vertical}
 label{color:var(--mut);font-size:14px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:6px 0 16px}
-.per{display:flex;align-items:center;gap:6px}.per h2{font-weight:600;font-size:22px;margin:0 8px;white-space:nowrap}
+.per{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.per [aria-pressed=true]{background:var(--sky);color:#0a2540;border-color:var(--sky)}.per h2{font-weight:600;font-size:22px;margin:0 8px;white-space:nowrap}
 .strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,.8fr);gap:14px;margin-bottom:18px}
 .card{background:var(--p);border:1px solid var(--ln);border-radius:16px;padding:18px 20px}
 .card h3{margin:0 0 4px;font-size:17px;font-weight:600}
@@ -104,7 +104,7 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 </style></head><body>
 <div class="wrap">
 <header><h1>Bills &amp; Income</h1>
-<nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a></nav></header>
+<nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
 <button class="sm pri" id="s-save" title="Save now to the file you opened">Save</button>
 <button class="sm" id="s-open" title="Load a data file and keep saving to it">Open File</button><button class="sm" id="s-new" title="Save to a new file and keep saving there">Save As</button>
@@ -116,6 +116,7 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 <dialog id="dlg"><form id="bf" method="dialog"></form></dialog>
 <dialog id="gdlg"><form id="gf" method="dialog"></form></dialog>
 <dialog id="hdlg"><form id="hf" method="dialog"></form></dialog>
+<dialog id="adlg"><form id="af" method="dialog"></form></dialog>
 <div id="toast" role="status"></div>
 <script>
 {
@@ -172,8 +173,8 @@ function mItem(m,id){const d=S.months[m]||(S.months[m]={items:{}});d.items=d.ite
 /* Data lives in localStorage (instant) and, once linked, in a JSON file on disk (durable). */
 const K='bi-data-v1';let fh=null,fileOK=false,lastSaved='',saveT=null;
 const valid=d=>d&&typeof d==='object'&&d.bills&&typeof d.bills==='object';
-const pack=()=>({app:'bills-income',version:1,savedAt:new Date().toISOString(),prof:S.prof,bills:S.bills,months:S.months,savings:SV(),inv:INV()});
-function apply(d){S.prof=d.prof||{jobs:[],mode:'avg'};S.prof.jobs=S.prof.jobs||[];S.prof.mode=S.prof.mode||'avg';S.bills=d.bills||{};S.months=d.months||{};S.sav=d.savings&&Array.isArray(d.savings.goals)?d.savings:{goals:[],tx:[]};S.inv=d.inv&&Array.isArray(d.inv.cats)?d.inv:{cats:[],maps:{},manual:[]};S.inv.maps=S.inv.maps||{};S.inv.manual=S.inv.manual||[];S.savedAt=d.savedAt||''}
+const pack=()=>({app:'bills-income',version:1,savedAt:new Date().toISOString(),prof:S.prof,bills:S.bills,months:S.months,savings:SV(),inv:S.inv||{cats:[],maps:{},manual:[]},kinv:S.kinv||{cats:[],maps:{},manual:[]},accts:S.accts||{}});
+function apply(d){S.prof=d.prof||{jobs:[],mode:'avg'};S.prof.jobs=S.prof.jobs||[];S.prof.mode=S.prof.mode||'avg';S.bills=d.bills||{};S.months=d.months||{};S.sav=d.savings&&Array.isArray(d.savings.goals)?d.savings:{goals:[],tx:[]};S.inv=d.inv&&Array.isArray(d.inv.cats)?d.inv:{cats:[],maps:{},manual:[]};S.inv.maps=S.inv.maps||{};S.kinv=d.kinv&&Array.isArray(d.kinv.cats)?d.kinv:{cats:[],maps:{},manual:[]};S.kinv.maps=S.kinv.maps||{};S.kinv.manual=S.kinv.manual||[];S.accts=d.accts&&typeof d.accts==='object'?d.accts:{};S.inv.manual=S.inv.manual||[];S.savedAt=d.savedAt||''}
 const idb=(mode,fn)=>new Promise((ok,no)=>{const r=indexedDB.open('bills-income',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>no(r.error);
   r.onsuccess=()=>{try{const t=r.result.transaction('kv',mode),q=fn(t.objectStore('kv'));t.oncomplete=()=>ok(q?.result);t.onerror=()=>no(t.error)}catch(e){no(e)}}});
 const getH=()=>idb('readonly',s=>s.get('file')).catch(()=>null), setH=h=>idb('readwrite',s=>s.put(h,'file')).catch(()=>{});
@@ -278,7 +279,7 @@ function render(force){if(editing()&&!force){needR=true;return}needR=false;const
   if(key)requestAnimationFrame(()=>app.querySelector(key)?.focus());
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+v)&&a.setAttribute('aria-current','page'));
   if(!S.ready&&!all().length){app.innerHTML='<p class="empty">Loading your bills…</p>';return}
-  app.innerHTML=v==='history'?vHist():v==='income'?vInc():v==='savings'?vSav():v==='investments'?vInv():vBills();if(showcase)maskMoney(app)}
+  app.innerHTML=v==='history'?vHist():v==='income'?vInc():v==='savings'?vSav():v==='investments'?(PF='me',vInv()):v==='kids'?(PF='kids',vKids()):vBills();if(showcase)maskMoney(app)}
 const MONEY=/[-−]?\$\s?\d[\d,]*(\.\d+)?\s?[kKmM]?/g;
 function maskMoney(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(/\$\s?\d/.test(n.nodeValue))n.nodeValue=n.nodeValue.replace(MONEY,'$•••')}}
 
@@ -397,15 +398,22 @@ gf.addEventListener('click',e=>{const t=e.target;if(t.matches('[data-gcancel]'))
   if(t.matches('[data-gdel]')){if(!gArm){gArm=true;t.textContent='Click Again to Delete the Goal and Its Activity';return}const v=SV();v.goals.forEach(x=>{if(x.parent===gId)x.parent=null});v.goals=v.goals.filter(x=>x.id!==gId);v.tx=v.tx.filter(x=>x.goal!==gId);put();gdlg.close();render();toast('Goal deleted')}});
 
 /* ---------- investments ---------- */
-function INV(){return S.inv||(S.inv={cats:[],maps:{},manual:[]})}
+let PF='me';  // which portfolio the Investments code is drawing: 'me' (Investments tab) or 'kids' (Kids tab)
+function INV(){return PF==='kids'?S.kinv||(S.kinv={cats:[],maps:{},manual:[]}):S.inv||(S.inv={cats:[],maps:{},manual:[]})}
+const ACC=()=>S.accts||(S.accts={});
+const role=a=>ACC()[a.id]?.role||'me';
+const kidName=a=>ACC()[a.id]?.name||'Account '+a.id.replace(/^\.+/,'');
+const kidAccts=()=>(SCH?.accounts||[]).filter(a=>role(a)==='kid');
+let kidSel=localStorage.getItem('bi-kid')||'all';
+function pfAccts(){const A=SCH?.accounts||[];if(PF!=='kids')return A.filter(a=>role(a)==='me');const K=A.filter(a=>role(a)==='kid');return kidSel==='all'||!K.some(a=>a.id===kidSel)?K:K.filter(a=>a.id===kidSel)}
 let SCH=null,schH=null,invEdit=false;  // Schwab data comes from schwab-data.json and is never written back
 const subMap=()=>{const m=new Map();INV().cats.forEach(c=>(c.subs||[]).forEach(s=>m.set(s.id,{c,s})));return m};
 const earKey=h=>h.key==='$CASH'?'Schwab cash':h.src==='manual'?h.name:h.key;
 function holdings(){const H={};
-  (SCH?.accounts||[]).forEach(a=>{(a.positions||[]).forEach(p=>{const k=String(p.symbol||'?').toUpperCase(),h=H[k]||(H[k]={key:k,name:p.description||'',qty:0,value:0,cost:0,src:'schwab'});h.qty+=+p.qty||0;h.value+=+p.value||0;h.cost+=+p.cost||0});
-    if(+a.cash){const h=H['$CASH']||(H['$CASH']={key:'$CASH',name:'Cash in your Schwab accounts',qty:null,value:0,cost:null,src:'schwab'});h.value+=+a.cash}});
-  INV().manual.forEach(m=>{H['m:'+m.id]={key:'m:'+m.id,name:m.name,qty:null,value:+m.value||0,cost:null,src:'manual',m}});
-  return Object.values(H).map(h=>{const ear=Math.min(Math.max(h.value,0),Math.max(0,savIn(earKey(h))));return {...h,ear,alloc:h.value-ear}}).sort((a,b)=>b.value-a.value)}
+  pfAccts().forEach(a=>{(a.positions||[]).forEach(p=>{const k=String(p.symbol||'?').toUpperCase(),h=H[k]||(H[k]={key:k,name:p.description||'',qty:0,value:0,cost:0,src:'schwab'});h.qty+=+p.qty||0;h.value+=+p.value||0;h.cost+=+p.cost||0});
+    if(+a.cash){const h=H['$CASH']||(H['$CASH']={key:'$CASH',name:PF==='kids'?'Cash in these accounts':'Cash in your Schwab accounts',qty:null,value:0,cost:null,src:'schwab'});h.value+=+a.cash}});
+  if(PF==='me')INV().manual.forEach(m=>{H['m:'+m.id]={key:'m:'+m.id,name:m.name,qty:null,value:+m.value||0,cost:null,src:'manual',m}});
+  return Object.values(H).map(h=>{const ear=PF==='me'?Math.min(Math.max(h.value,0),Math.max(0,savIn(earKey(h)))):0;return {...h,ear,alloc:h.value-ear}}).sort((a,b)=>b.value-a.value)}
 function allocation(){const H=holdings(),sm=subMap(),cur={};let total=0,un=0;
   H.forEach(h=>{total+=h.alloc;let used=0;(INV().maps[h.key]||[]).forEach(r=>{if(sm.has(r.sub)){cur[r.sub]=(cur[r.sub]||0)+h.alloc*(+r.pct||0)/100;used+=+r.pct||0}});un+=h.alloc*Math.max(0,100-used)/100});
   return {H,cur,total,un,sm}}
@@ -415,12 +423,12 @@ function aBar(cur,tgt,mx){return `<div class="ab"><i style="width:${Math.min(100
 function chipsFor(h,sm){const R=(INV().maps[h.key]||[]).filter(r=>sm.has(r.sub)&&+r.pct);const used=R.reduce((s,r)=>s+(+r.pct||0),0);
   return R.map(r=>{const{c,s}=sm.get(r.sub);return `<span class="chip">${+r.pct}% ${esc(c.name)}${c.subs.length>1?' · '+esc(s.name):''}</span>`}).join('')+(used<100?`<span class="chip un">${R.length?Math.round((100-used)*10)/10+'% ':''}Not assigned</span>`:'')}
 function schStatus(){if(!SCH)return ghOn()?`No Schwab data in your GitHub data repo yet.`:schH?'Schwab data file is linked but needs your OK — click Reload Schwab Data.':'Schwab data isn’t linked yet.';
-  const n=(SCH.accounts||[]).length,age=(Date.now()-new Date(SCH.fetchedAt))/864e5;
+  const n=pfAccts().length,age=(Date.now()-new Date(SCH.fetchedAt))/864e5;
   return `Schwab data from <b>${esc(tm(SCH.fetchedAt))}</b> · ${n} account${n===1?'':'s'}${SCH.needsLogin?' · <b class="neg">Schwab sign-in expired — run Update Schwab.bat</b>':age>2?' · run Update Schwab.bat for fresh numbers':''}`}
-function vChart(){const P=(SCH?.snapshots||[]).filter(s=>+s.value>0);if(P.length<2)return '';const W=Math.max(300,app.clientWidth-44),H=190,pl=8,pr=8,pt=26,pb=24;
+function vChart(){const ids=pfAccts().map(a=>a.id);const P=(SCH?.snapshots||[]).filter(s=>s.accounts).map(s=>({date:s.date,value:ids.reduce((t,id)=>t+(+s.accounts[id]||0),0)})).filter(s=>s.value>0);if(P.length<2)return '';const W=Math.max(300,app.clientWidth-44),H=190,pl=8,pr=8,pt=26,pb=24;
   const t0=dUTC(P[0].date),t1=dUTC(P.at(-1).date)||t0+1,vs=P.map(s=>+s.value),lo=Math.min(...vs),hi=Math.max(...vs),pad2=(hi-lo)*.1||hi*.02||1,y0=lo-pad2,y1=hi+pad2;
   const X=d=>pl+(dUTC(d)-t0)/Math.max(1,t1-t0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/(y1-y0))*(H-pt-pb),pts=P.map(s=>X(s.date).toFixed(1)+','+Y(+s.value).toFixed(1)).join(' ');
-  return `<div class="card" style="margin-top:14px"><h3>Schwab value over time</h3><svg width="${W}" height="${H}" role="img" aria-label="Schwab account value from ${esc(P[0].date)} to ${esc(P.at(-1).date)}">
+  return `<div class="card" style="margin-top:14px"><h3>${PF==='kids'?'Value over time':'Schwab value over time'}</h3><svg width="${W}" height="${H}" role="img" aria-label="Schwab account value from ${esc(P[0].date)} to ${esc(P.at(-1).date)}">
   <polyline points="${pts}" fill="none" stroke="var(--sky)" stroke-width="2.5" stroke-linejoin="round"/>${P.map(s=>`<circle cx="${X(s.date).toFixed(1)}" cy="${Y(+s.value).toFixed(1)}" r="3" fill="var(--sky)"><title>${esc(s.date)}: ${fmt(s.value)}</title></circle>`).join('')}
   <text x="${pl}" y="${H-6}" fill="var(--mut)" font-size="13">${esc(dShow(P[0].date))}</text><text x="${W-pr}" y="${H-6}" fill="var(--mut)" font-size="13" text-anchor="end">${esc(dShow(P.at(-1).date))}</text>
   <text x="${W-pr}" y="16" fill="#fff" font-size="14" text-anchor="end">${fmt(vs.at(-1))}</text></svg></div>`}
@@ -436,23 +444,39 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
   const rowsH=H.map(h=>`<tr><td><span class="nm">${h.key==='$CASH'?'Schwab cash':h.src==='manual'?esc(h.name):esc(h.key)}</span>${h.src==='manual'?' <span class="chip">added by hand</span>':''}<div class="tip">${h.src==='manual'?esc(h.m.note||''):esc(h.name)}</div></td>
     <td class="m num">${h.qty!=null?(+h.qty.toFixed(3)).toLocaleString('en-US'):''}</td><td class="m num">${fmt(h.value)}${h.ear?`<div class="tip">${fmt(h.ear)} held for savings goals</div>`:''}</td>
     <td class="m num ${h.cost>0&&h.value<h.cost?'neg':''}">${h.cost>0?fmt(h.value-h.cost)+`<div class="tip">${pctS((h.value-h.cost)/h.cost*100)}</div>`:''}</td><td>${h.alloc>0?chipsFor(h,sm):'<span class="tip">All held for savings goals</span>'}</td><td><button class="sm" data-hedit="${esc(h.key)}">Edit</button></td></tr>`).join('');
-  return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per">${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}<button data-hnew>+ Add Holding</button></div></div>
-  ${SCH?'':`<div class="card" style="margin-bottom:14px"><h3>Connect your Schwab account</h3><ol class="steps">
+  return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per"><button data-accts>Schwab Accounts</button>${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}${PF==='me'?'<button data-hnew>+ Add Holding</button>':''}</div></div>
+  ${SCH||PF==='kids'?'':`<div class="card" style="margin-bottom:14px"><h3>Connect your Schwab account</h3><ol class="steps">
    <li>Wait until your app on developer.schwab.com shows <b>Ready For Use</b> (not “Approved – Pending”). Copy its App Key and Secret.</li>
    <li>Double-click <b>Update Schwab.bat</b> in your Bills App folder. The first run installs what it needs, asks for the App Key and Secret, then opens Schwab’s sign-in page. After you approve, Chrome may warn that 127.0.0.1 isn’t private: that’s the script’s own page, so click Advanced, then Proceed.</li>
    <li>${ghOn()?`The script uploads <b>schwab-data.json</b> to your private GitHub data repo. Back here, on your PC or phone, click <b>Reload Schwab Data</b>.`:`Back here, click <b>Link Schwab File</b> and choose <b>schwab-data.json</b> in the same folder.`} Run Update Schwab.bat whenever you want fresh numbers; Schwab asks you to sign in again about once a week.</li></ol>
    <p class="tip">Until then you can add holdings by hand with + Add Holding.</p></div>`}
   <div class="strip"><div class="card"><h3>Invested</h3><div class="big">${fmt(total)}</div><div class="lab">counted toward your allocation</div></div>
   <div class="card"><h3>Gain on Schwab holdings</h3><div class="big ${gain<0?'neg':''}">${cost?fmt(gain):'—'}</div><div class="lab">${cost?pctS(gain/cost*100)+' over cost of '+fmt(cost):'shows once Schwab data is linked'}</div></div>
-  <div class="card yr"><h3>Held for savings goals</h3><div class="big" style="color:#fff">${fmt(ear)}</div><div class="lab">left out of the allocation. A holding is matched when a savings deposit is “Kept in” its symbol, such as SGOV.</div></div></div>
-  <div class="bar" style="margin-top:4px"><h2 style="margin:0;font-weight:300;font-size:28px">Target allocation</h2><div class="per">${invEdit?'<button data-cadd>+ Add Category</button>':''}<button data-invedit>${invEdit?'Done Editing':'Edit Categories'}</button></div></div>
-  ${Math.abs(cs-100)>0.05?`<p class="note neg" style="margin:0 0 8px">Category targets add up to ${pctS(cs)}, not 100%.</p>`:''}
+  ${PF==='kids'?`<div class="card yr"><h3>${kidSel==='all'||pfAccts().length!==1?'Accounts':'Account'}</h3><div class="lab">${pfAccts().map(a=>`${esc(kidName(a))} · <b>${esc(a.id)}</b> · ${fmt(a.value)}`).join('<br>')||'No accounts yet'}</div></div></div>`:`<div class="card yr"><h3>Held for savings goals</h3><div class="big" style="color:#fff">${fmt(ear)}</div><div class="lab">left out of the allocation. A holding is matched when a savings deposit is “Kept in” its symbol, such as SGOV.</div></div></div>`}
+  <div class="bar" style="margin-top:4px"><h2 style="margin:0;font-weight:300;font-size:28px">Target allocation</h2><div class="per">${PF==='kids'&&!INV().cats.length&&S.inv?.cats?.length?'<button data-ccopy>Copy My Categories</button>':''}${invEdit?'<button data-cadd>+ Add Category</button>':''}<button data-invedit>${invEdit?'Done Editing':'Edit Categories'}</button></div></div>
+  ${I.cats.length&&Math.abs(cs-100)>0.05?`<p class="note neg" style="margin:0 0 8px">Category targets add up to ${pctS(cs)}, not 100%.</p>`:''}
   <div class="scroll"><table class="led inv"><thead><tr><th>Category</th><th class="m">Target</th><th class="m">Target $</th><th class="m">Current $</th><th class="m">Current</th><th class="m">To rebalance</th><th style="width:22%">Current vs target</th></tr></thead>
-  <tbody>${rowsA||'<tr><td colspan="7" class="empty">No categories yet. Use Edit Categories to add some.</td></tr>'}
+  <tbody>${rowsA||`<tr><td colspan="7" class="empty">No categories yet. Use Edit Categories to add some${PF==='kids'&&S.inv?.cats?.length?', or Copy My Categories to start from yours':''}.</td></tr>`}
   ${un>0.005?`<tr><td><span class="nm neg">Not assigned</span><div class="tip">Holdings, or parts of them, without a category</div></td><td></td><td></td><td class="m num">${fmt(un)}</td><td class="m num">${total?pctS(un/total*100):''}</td><td></td><td></td></tr>`:''}</tbody></table></div>
   <h2 style="margin:26px 0 10px;font-weight:300;font-size:28px">Holdings</h2>
   <div class="scroll"><table class="led inv"><thead><tr><th>Holding</th><th class="m">Shares</th><th class="m">Value</th><th class="m">Gain</th><th>Counts toward</th><th></th></tr></thead>
-  <tbody>${rowsH||'<tr><td colspan="6" class="empty">No holdings yet. Link your Schwab file or use + Add Holding.</td></tr>'}</tbody></table></div>${vChart()}`}
+  <tbody>${rowsH||`<tr><td colspan="6" class="empty">${PF==='kids'?'No holdings in these accounts yet.':'No holdings yet. Link your Schwab file or use + Add Holding.'}</td></tr>`}</tbody></table></div>${vChart()}`}
+
+function vKids(){const K=kidAccts();
+  if(!SCH)return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per"><button data-schload>Reload Schwab Data</button></div></div><p class="empty">Your children’s accounts show here once Schwab data is loaded.</p>`;
+  if(!K.length)return `<div class="card"><h3>Set up your children’s accounts</h3><p class="lab">Choose Schwab Accounts and mark each custodial account as a child’s, with their name. Those accounts then show here, with their own target allocation, and drop out of the Investments tab.</p><p><button class="pri" data-accts>Schwab Accounts</button></p></div>`;
+  const pick=K.length>1?`<div class="per" role="group" aria-label="Whose accounts">${K.map(a=>`<button data-kid="${esc(a.id)}" aria-pressed="${kidSel===a.id}">${esc(kidName(a))}</button>`).join('')}<button data-kid="all" aria-pressed="${kidSel==='all'||!K.some(a=>a.id===kidSel)}">Both</button></div>`:'';
+  return pick+vInv()}
+const adlg=$('#adlg'),af=$('#af');
+function openAccts(){const A=SCH?.accounts||[];
+  af.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">Schwab accounts</h2>
+  <p class="tip">Choose whose each account is. Yours count on the Investments tab; children’s accounts show on the Kids tab with their own target allocation.</p>
+  ${A.length?A.map(a=>{const c=ACC()[a.id]||{};return `<div class="two acr" data-acct="${esc(a.id)}"><div class="f"><label>${esc(a.id)} · ${esc((a.type||'').toLowerCase())} · ${(a.positions||[]).length} holdings</label><select class="ar"><option value="me" ${(c.role||'me')==='me'?'selected':''}>Mine (Investments tab)</option><option value="kid" ${c.role==='kid'?'selected':''}>A child’s (Kids tab)</option><option value="hide" ${c.role==='hide'?'selected':''}>Don’t show</option></select></div><div class="f"><label>Child’s name</label><input class="an" value="${esc(c.name||'')}" placeholder="Name" ${c.role==='kid'?'':'disabled'}></div></div>`}).join(''):'<p class="empty">Load your Schwab data first.</p>'}
+  <div class="acts"><span></span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-acancel>Cancel</button></span></div>`;adlg.showModal()}
+af.addEventListener('change',e=>{if(e.target.matches('.ar')){const n=e.target.closest('.acr').querySelector('.an');n.disabled=e.target.value!=='kid';if(!n.disabled)n.focus()}});
+af.addEventListener('click',e=>{if(e.target.matches('[data-acancel]'))adlg.close()});
+af.addEventListener('submit',e=>{e.preventDefault();const M={};af.querySelectorAll('.acr').forEach(r=>{const ro=r.querySelector('.ar').value,nm=r.querySelector('.an').value.trim();M[r.dataset.acct]=ro==='kid'?{role:'kid',name:nm}:{role:ro}});
+  S.accts=M;put();adlg.close();render();toast('Accounts saved')});
 
 /* holding dialog: which categories a holding counts toward */
 const hdlg=$('#hdlg'),hf=$('#hf');let hKey=null,hArm=false;
@@ -489,6 +513,9 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
   else if(d.tdel){if(d.arm!=='1'){d.arm='1';b.textContent='Delete?';return}SV().tx=SV().tx.filter(x=>x.id!==d.tdel);put();render();toast('Entry deleted')}
   else if('schlink' in d){try{const[h]=await showOpenFilePicker({types:[{description:'Schwab data',accept:{'application/json':['.json']}}]});schH=h;await schSet(h);await loadSch(true)}catch(err){if(err?.name!=='AbortError')toast('Could not open that file')}}
   else if('schload' in d)loadSch(true);
+  else if('accts' in d)openAccts();
+  else if(d.kid){kidSel=d.kid;localStorage.setItem('bi-kid',kidSel);render()}
+  else if('ccopy' in d){S.kinv.cats=JSON.parse(JSON.stringify(S.inv.cats));S.kinv.maps=JSON.parse(JSON.stringify(S.inv.maps||{}));put();render();toast('Copied your categories and holding splits. Change the targets to the kids’ allocation.')}
   else if('hnew' in d)openHold(null);else if(d.hedit)openHold(d.hedit);
   else if('invedit' in d){invEdit=!invEdit;render()}
   else if('cadd' in d){const id='c'+uid();INV().cats.push({id,name:'New category',pct:0,subs:[{id:id+'-a',name:'All',pct:100}]});put();render()}
@@ -529,7 +556,7 @@ function saveBill(e){e.preventDefault();const name=$('#f-name').value.trim();if(
   if(!b.group){const a=num($('#f-amt').value)??0,from=(edId?$('#f-from').value:'')||b.start||P;if(!b.amts.length||rateAt(b.amts,from,'amt')!==a)b.amts=b.amts.filter(r=>r.from!==from).concat({from,amt:a})}
   S.bills[b.id]=b;B.bill(b);dlg.close();render();toast('Saved '+name)}
 bf.addEventListener('submit',saveBill);
-dlg.addEventListener('mousedown',e=>{if(e.target!==dlg)return;const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dlg.close()});
+document.querySelectorAll('dialog').forEach(D=>D.addEventListener('mousedown',e=>{if(e.target!==D)return;const r=D.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)D.close()}));
 function move(id,dir){const b=S.bills[id];if(!b)return;const par=b.parent&&S.bills[b.parent]?b.parent:null;
   const sib=all().filter(x=>(x.parent&&S.bills[x.parent]?x.parent:null)===par).sort((a,c)=>(a.order??0)-(c.order??0)||(a.name<c.name?-1:1));
   const i=sib.findIndex(x=>x.id===id),j=i+dir;if(j<0||j>=sib.length){toast(dir<0?'Already at the top':'Already at the bottom');return}
