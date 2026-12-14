@@ -406,7 +406,7 @@ const kidName=a=>ACC()[a.id]?.name||'Account '+a.id.replace(/^\.+/,'');
 const kidAccts=()=>(SCH?.accounts||[]).filter(a=>role(a)==='kid');
 let kidSel=localStorage.getItem('bi-kid')||'all';
 function pfAccts(){const A=SCH?.accounts||[];if(PF!=='kids')return A.filter(a=>role(a)==='me');const K=A.filter(a=>role(a)==='kid');return kidSel==='all'||!K.some(a=>a.id===kidSel)?K:K.filter(a=>a.id===kidSel)}
-let SCH=null,schH=null,invEdit=false;  // Schwab data comes from schwab-data.json and is never written back
+let SCH=null,schH=null,invEdit=false,schPoll=null;  // Schwab data comes from schwab-data.json and is never written back
 const subMap=()=>{const m=new Map();INV().cats.forEach(c=>(c.subs||[]).forEach(s=>m.set(s.id,{c,s})));return m};
 const earKey=h=>h.key==='$CASH'?'Schwab cash':h.src==='manual'?h.name:h.key;
 function holdings(){const H={};
@@ -444,7 +444,7 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
   const rowsH=H.map(h=>`<tr><td><span class="nm">${h.key==='$CASH'?'Schwab cash':h.src==='manual'?esc(h.name):esc(h.key)}</span>${h.src==='manual'?' <span class="chip">added by hand</span>':''}<div class="tip">${h.src==='manual'?esc(h.m.note||''):esc(h.name)}</div></td>
     <td class="m num">${h.qty!=null?(+h.qty.toFixed(3)).toLocaleString('en-US'):''}</td><td class="m num">${fmt(h.value)}${h.ear?`<div class="tip">${fmt(h.ear)} held for savings goals</div>`:''}</td>
     <td class="m num ${h.cost>0&&h.value<h.cost?'neg':''}">${h.cost>0?fmt(h.value-h.cost)+`<div class="tip">${pctS((h.value-h.cost)/h.cost*100)}</div>`:''}</td><td>${h.alloc>0?chipsFor(h,sm):'<span class="tip">All held for savings goals</span>'}</td><td><button class="sm" data-hedit="${esc(h.key)}">Edit</button></td></tr>`).join('');
-  return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per"><button data-accts>Schwab Accounts</button>${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}${PF==='me'?'<button data-hnew>+Add Outside Account</button>':''}</div></div>
+  return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per">${devName()==='computer'?'<button data-schrun title="Runs Update Schwab.bat on this PC">Update From Schwab</button>':''}<button data-accts>Schwab Accounts</button>${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}${PF==='me'?'<button data-hnew>+Add Outside Account</button>':''}</div></div>
   ${SCH||PF==='kids'?'':`<div class="card" style="margin-bottom:14px"><h3>Connect your Schwab account</h3><ol class="steps">
    <li>Wait until your app on developer.schwab.com shows <b>Ready For Use</b> (not “Approved – Pending”). Copy its App Key and Secret.</li>
    <li>Double-click <b>Update Schwab.bat</b> in your Bills App folder. The first run installs what it needs, asks for the App Key and Secret, then opens Schwab’s sign-in page. After you approve, Chrome may warn that 127.0.0.1 isn’t private: that’s the script’s own page, so click Advanced, then Proceed.</li>
@@ -514,6 +514,8 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
   else if('schlink' in d){try{const[h]=await showOpenFilePicker({types:[{description:'Schwab data',accept:{'application/json':['.json']}}]});schH=h;await schSet(h);await loadSch(true)}catch(err){if(err?.name!=='AbortError')toast('Could not open that file')}}
   else if('schload' in d)loadSch(true);
   else if('accts' in d)openAccts();
+  else if('schrun' in d){const was=SCH?.fetchedAt;location.href='billsapp-schwab:run';toast('Running Update Schwab.bat. New numbers show here when it finishes.');clearInterval(schPoll);let n=0;
+    schPoll=setInterval(async()=>{n++;await loadSch(false);if(SCH&&SCH.fetchedAt!==was){clearInterval(schPoll);toast('New Schwab numbers loaded')}else if(n>=36)clearInterval(schPoll)},10000)}
   else if(d.kid){kidSel=d.kid;localStorage.setItem('bi-kid',kidSel);render()}
   else if('ccopy' in d){S.kinv.cats=JSON.parse(JSON.stringify(S.inv.cats));S.kinv.maps=JSON.parse(JSON.stringify(S.inv.maps||{}));put();render();toast('Copied your categories and holding splits. Change the targets to the kids’ allocation.')}
   else if('hnew' in d)openHold(null);else if(d.hedit)openHold(d.hedit);
