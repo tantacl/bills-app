@@ -20,7 +20,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,14px)}
 header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding:22px 0 14px}
-h1{font-weight:700;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0}.ver{font-size:12px;font-weight:700;color:#3ddc97;margin-left:8px;vertical-align:middle;letter-spacing:.03em}
+h1{font-weight:700;font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0;display:flex;align-items:baseline}.ver{font-size:12px;font-weight:700;color:#3ddc97;margin-left:8px;letter-spacing:.03em}.hico{height:1em;width:auto;margin-left:10px;align-self:center;image-rendering:pixelated}
 nav{display:flex;flex-wrap:wrap;gap:4px;background:var(--p);padding:4px;border-radius:12px}
 nav a{color:var(--mut);text-decoration:none;padding:10px 16px;border-radius:9px;font-weight:600;min-height:44px;display:flex;align-items:center}
 nav a[aria-current=page]{background:var(--sky);color:#0a2540}
@@ -103,7 +103,7 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 @media(prefers-reduced-motion:reduce){.trk i{transition:none}}
 </style></head><body>
 <div class="wrap">
-<header><h1>Bills &amp; Income<span class="ver">v1.1</span></h1>
+<header><h1>Bills &amp; Income<span class="ver">v1.1</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
 <nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
 <button class="sm pri" id="s-save" title="Save now to the file you opened">Save</button>
