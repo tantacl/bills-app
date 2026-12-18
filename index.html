@@ -107,12 +107,12 @@ textarea[data-memo]{overflow:hidden;resize:none}
 table.inv .grp td:first-child{white-space:nowrap}
 .job .acts{align-items:center}.job .dirty{color:#ffd166;font-size:13px;font-weight:600}
 #sync .sst-repo{color:var(--sky)}
-@media(max-width:600px){.led .us{display:none}.led .note{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}.led .note.open{display:block}
+@media(max-width:600px){.led .us{display:none}.led .pay{width:96px;min-width:96px;max-width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.led .pay .man{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:top}.led .note{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}.led .note.open{display:block}
   #sync{font-size:13px;padding:6px 10px}#sync .sb button{min-height:30px;font-size:13px;padding:0 8px}}
 @media(prefers-reduced-motion:reduce){.trk i{transition:none}}
 </style></head><body>
 <div class="wrap">
-<header><h1>Bills &amp; Income<span class="ver">v1.1</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
+<header><h1>Bills &amp; Income<span class="ver">v1.2</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
 <nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
 <button class="sm pri" id="s-save" title="Save now to the file you opened">Save</button>
@@ -286,10 +286,10 @@ ghf.addEventListener('submit',async e=>{e.preventDefault();const repo=$('#gh-rep
 const editing=()=>document.activeElement?.matches?.('main input:not([type=checkbox]):not([type=radio]),main textarea');
 function render(force){if((editing()||(location.hash==='#income'&&document.querySelector('form.job[data-dirty]')))&&!force){needR=true;return}needR=false;const v=(location.hash||'#bills').slice(1);
   const ae=document.activeElement,key=ae&&app.contains(ae)?['data-amt','data-extra','data-memo','data-paid'].map(a=>ae.getAttribute(a)&&`[${a}="${ae.getAttribute(a)}"]`).find(Boolean):null;
-  if(key)requestAnimationFrame(()=>app.querySelector(key)?.focus());
+  if(key)requestAnimationFrame(()=>app.querySelector(key)?.focus({preventScroll:true}));const sl=[...app.querySelectorAll('.scroll')].map(e=>e.scrollLeft);
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+v)&&a.setAttribute('aria-current','page'));
   if(!S.ready&&!all().length){app.innerHTML='<p class="empty">Loading your bills…</p>';return}
-  app.innerHTML=v==='history'?vHist():v==='income'?vInc():v==='savings'?vSav():v==='investments'?(PF='me',vInv()):v==='kids'?(PF='kids',vKids()):vBills();if(showcase)maskMoney(app);fitMemos()}
+  app.innerHTML=v==='history'?vHist():v==='income'?vInc():v==='savings'?vSav():v==='investments'?(PF='me',vInv()):v==='kids'?(PF='kids',vKids()):vBills();if(showcase)maskMoney(app);fitMemos();app.querySelectorAll('.scroll').forEach((e,i)=>{if(sl[i])e.scrollLeft=sl[i]})}
 const fitMemos=()=>app.querySelectorAll('textarea[data-memo]').forEach(t=>{t.style.height='auto';t.style.height=Math.max(70,t.scrollHeight+2)+'px'});
 const MONEY=/[-−]?\$\s?\d[\d,]*(\.\d+)?\s?[kKmM]?/g;
 function maskMoney(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(/\$\s?\d/.test(n.nodeValue))n.nodeValue=n.nodeValue.replace(MONEY,'$•••')}}
@@ -308,7 +308,7 @@ function cell(b,m){if(!active(b,m))return '<td class="m na">—</td>';const p=is
 function row(b,ms,kid){const sh=shut.has(b.id);
   let h=`<tr class="${b.group?'grp':''} ${kid?'kid':''}"><td>${b.group?`<button class="car" data-tog="${b.id}" aria-expanded="${!sh}" aria-label="Show or hide items">${sh?'▸':'▾'}</button>`:''}<span class="nm">${esc(b.name)}</span>${b.group?` <button class="sm ghost" data-addto="${b.id}" title="Add a bill to ${esc(b.name)}">+Item</button>`:''}${b.note?`<div class="note">${esc(b.note)}</div>`:''}</td>
   <td class="m num us">${fmt(b.group?kids(b).filter(c=>active(c,ms[0])||active(c,ms[1])).reduce((s,c)=>s+rateAt(c.amts,ms[0],'amt'),0):rateAt(b.amts,ms[0],'amt'))}</td>
-  <td>${payH(b)}</td><td>${esc(b.due)}</td>${ms.map(m=>cell(b,m)).join('')}<td><button class="sm" data-edit="${b.id}">Edit</button></td></tr>`;
+  <td class="pay" title="${esc(b.pay)}">${payH(b)}</td><td>${esc(b.due)}</td>${ms.map(m=>cell(b,m)).join('')}<td><button class="sm" data-edit="${b.id}">Edit</button></td></tr>`;
   if(b.group&&!sh)h+=kids(b).filter(c=>ms.some(m=>active(c,m))).map(c=>row(c,ms,1)).join('');return h}
 const tStart=()=>[...all().map(b=>b.start).filter(Boolean),...Object.keys(S.months)].sort()[0];
 function yd(y,to){const st=tStart();if(!st)return null;let a=y+'-01';if(st>a)a=st;const b=to<y+'-12'?to:y+'-12';if(a>b)return null;let v=0;for(let m=a;m<=b;m=addM(m,1))v+=income(m)-billsTotal(m);return{v,r:a===b?mName(a):MN[+a.slice(5)-1]+'–'+mName(b)}}
@@ -320,7 +320,7 @@ function vBills(){const ms=[P,addM(P,1)],ys=[...new Set(ms.map(m=>m.slice(0,4)))
   ${+y<=curY?dBlock(yd(y,curM),'YTD differential'):''}${dBlock(yd(y,'9999-12'),y+' projected differential')}`).join('')}
   <div class="tip" style="margin-bottom:10px">Differentials count only months you track bills in. Projections use what you’ve recorded for past months and usual amounts for the rest.</div>
   <div class="lab">Two-month differential: <b class="${ms.reduce((s,m)=>s+income(m)-billsTotal(m),0)<0?'neg':''}" style="color:var(--sky)">${fmt(ms.reduce((s,m)=>s+income(m)-billsTotal(m),0))}</b></div></div></div>
-  <div class="scroll lw"><table class="led"><thead><tr><th>Bill</th><th class="m us">Usual amount</th><th>Payment</th><th>Due</th>${ms.map(m=>`<th class="m">${mName(m)} · paid / amount</th>`).join('')}<th></th></tr></thead>
+  <div class="scroll lw"><table class="led"><thead><tr><th>Bill</th><th class="m us">Usual amount</th><th class="pay">Payment</th><th>Due</th>${ms.map(m=>`<th class="m">${mName(m)} · paid / amount</th>`).join('')}<th></th></tr></thead>
   <tbody>${rows.map(b=>row(b,ms)).join('')||`<tr><td colspan="7" class="empty">No bills in these months yet. Use “+ Add Bill” to start.</td></tr>`}</tbody>
   <tfoot><tr><td colspan="4">Total bills</td>${ms.map(m=>`<td class="m num">${fmt(billsTotal(m))}</td>`).join('')}<td></td></tr>
   <tr><td colspan="4">Net income</td>${ms.map(m=>`<td class="m num">${fmt(income(m))}</td>`).join('')}<td></td></tr>
