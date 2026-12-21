@@ -547,7 +547,7 @@ function openDep(gid){const G=gTops();if(!G.length){toast('Add a goal first');re
   df.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">Log a deposit</h2>
   <div class="two"><div class="f"><label for="d-k">Type</label><select id="d-k"><option value="1">Deposit</option><option value="-1">Withdrawal</option></select></div><div class="f"><label for="d-amt">Amount</label><input id="d-amt" inputmode="decimal" placeholder="$0" required></div></div>
   <div class="f"><label for="d-goal">Goal</label><select id="d-goal">${opts}</select></div>
-  <div class="two"><div class="f"><label for="d-acct">Kept in</label><input id="d-acct" list="accts" placeholder="e.g. SGOV"></div><div class="f"><label for="d-date">Date</label><input id="d-date" type="date" value="${today()}"></div></div>
+  <div class="two"><div class="f"><label for="d-acct">Kept in</label><input id="d-acct" list="accts" value="SGOV" placeholder="e.g. SGOV"></div><div class="f"><label for="d-date">Date</label><input id="d-date" type="date" value="${today()}"></div></div>
   <div class="f"><label for="d-note">Note (optional)</label><input id="d-note"></div>
   <div class="acts"><span></span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-dcancel>Cancel</button></span></div>`;
   ddlg.showModal();$('#d-amt').focus()}
