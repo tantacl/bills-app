@@ -100,6 +100,8 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 @media(max-width:900px){.strip{grid-template-columns:1fr 1fr}.strip .yr{grid-column:1/-1}}
 @media(max-width:600px){.strip{grid-template-columns:1fr}summary{grid-template-columns:1fr 1fr}nav a{padding:10px 12px}.two{grid-template-columns:1fr}}
 @media(max-width:600px){.scroll>table>*>tr>:first-child{position:sticky;left:0;z-index:1;background:var(--p);box-shadow:1px 0 0 var(--ln);min-width:130px;max-width:150px}}
+.pd{border-color:#ffd166;margin-bottom:18px;padding:14px 20px}.pd h3{color:#ffd166}.pdr{display:flex;gap:4px 12px;align-items:center;min-height:48px;padding:6px 0;border-top:1px solid var(--ln);color:var(--ink);font-size:16px;cursor:pointer}
+.pdr input{flex:none}.pdr .w{flex:1}.pdr .w span{display:block}.pdr .man{font-size:13px;white-space:normal;width:fit-content;margin-top:4px;padding:1px 8px}.pd details.act{margin:0}.pd details.act summary{min-height:44px;padding:10px 0}.pd.quiet{border-color:var(--ln);padding:2px 20px}
 /* sweep: ledger header stays visible while scrolling on wider screens */
 @media(min-width:1000px){.lw{overflow:visible}.lw .led thead th{position:sticky;top:0;z-index:2;background:var(--p);box-shadow:0 1px 0 var(--ln)}.led th:first-child{width:27%}}
 .yrs .big{font-size:clamp(28px,3vw,38px)}.yrs .big+.lab{margin-bottom:8px}
@@ -286,10 +288,10 @@ ghf.addEventListener('submit',async e=>{e.preventDefault();const repo=$('#gh-rep
 const editing=()=>document.activeElement?.matches?.('main input:not([type=checkbox]):not([type=radio]),main textarea');
 function render(force){if((editing()||(location.hash==='#income'&&document.querySelector('form.job[data-dirty]')))&&!force){needR=true;return}needR=false;const v=(location.hash||'#bills').slice(1);
   const ae=document.activeElement,key=ae&&app.contains(ae)?['data-amt','data-extra','data-memo','data-paid'].map(a=>ae.getAttribute(a)&&`[${a}="${ae.getAttribute(a)}"]`).find(Boolean):null;
-  if(key)requestAnimationFrame(()=>app.querySelector(key)?.focus({preventScroll:true}));const sl=[...app.querySelectorAll('.scroll')].map(e=>e.scrollLeft);
+  const inL=ae?.closest?.('.lw'),lt=inL?.getBoundingClientRect().top;if(key)requestAnimationFrame(()=>app.querySelector((inL?'.lw ':'')+key)?.focus({preventScroll:true}));const sl=[...app.querySelectorAll('.scroll')].map(e=>e.scrollLeft);
   document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+v)&&a.setAttribute('aria-current','page'));
   if(!S.ready&&!all().length){app.innerHTML='<p class="empty">Loading your bills…</p>';return}
-  app.innerHTML=v==='history'?vHist():v==='income'?vInc():v==='savings'?vSav():v==='investments'?(PF='me',vInv()):v==='kids'?(PF='kids',vKids()):vBills();if(showcase)maskMoney(app);fitMemos();app.querySelectorAll('.scroll').forEach((e,i)=>{if(sl[i])e.scrollLeft=sl[i]})}
+  app.innerHTML=v==='history'?vHist():v==='income'?vInc():v==='savings'?vSav():v==='investments'?(PF='me',vInv()):v==='kids'?(PF='kids',vKids()):vBills();if(showcase)maskMoney(app);fitMemos();app.querySelectorAll('.scroll').forEach((e,i)=>{if(sl[i])e.scrollLeft=sl[i]});const L2=inL&&app.querySelector('.lw');if(L2)scrollBy(0,L2.getBoundingClientRect().top-lt)}
 const fitMemos=()=>app.querySelectorAll('textarea[data-memo]').forEach(t=>{t.style.height='auto';t.style.height=Math.max(70,t.scrollHeight+2)+'px'});
 const MONEY=/[-−]?\$\s?\d[\d,]*(\.\d+)?\s?[kKmM]?/g;
 function maskMoney(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){if(/\$\s?\d/.test(n.nodeValue))n.nodeValue=n.nodeValue.replace(MONEY,'$•••')}}
@@ -313,10 +315,23 @@ function row(b,ms,kid){const sh=shut.has(b.id);
 const tStart=()=>[...all().map(b=>b.start).filter(Boolean),...Object.keys(S.months)].sort()[0];
 function yd(y,to){const st=tStart();if(!st)return null;let a=y+'-01';if(st>a)a=st;const b=to<y+'-12'?to:y+'-12';if(a>b)return null;let v=0;for(let m=a;m<=b;m=addM(m,1))v+=income(m)-billsTotal(m);return{v,r:a===b?mName(a):MN[+a.slice(5)-1]+'–'+mName(b)}}
 const dBlock=(d,lab)=>d?`<div class="big ${d.v<0?'neg':''}" style="margin-top:14px">${fmt(d.v)}</div><div class="lab">${lab} (${d.r})</div>`:'';
+/* Unpaid bills whose due date has passed: this month's by day number, plus anything left unpaid in earlier months.
+   Bills without a day ("Varies", "Weekly") only count once their month is over. Reads the clock each time, since a phone can keep the app open for days. */
+function pastDue(){const t=today(),cm=t.slice(0,7),td=+t.slice(8),out=[];
+  for(let m=tStart();m&&m<=cm;m=addM(m,1)){const ld=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
+    leaves(m).forEach(b=>{if(isPaid(b,m)||!amt(b,m))return;const x=/^\s*(\d{1,2})(?:st|nd|rd|th)?\s*$/i.exec(b.due||''),day=x&&+x[1]>=1?Math.min(+x[1],ld):null;
+      if(m===cm&&!(day&&day<td))return;const g=S.bills[b.parent],late=day?Math.round((dUTC(t)-dUTC(m+'-'+pad(day)))/864e5):null;
+      out.push({b,m,day,late,g,man:/manual/i.test(b.pay||'')||!/auto/i.test(b.pay||'')})})}
+  return out.sort((a,b)=>a.m<b.m?-1:a.m>b.m?1:(a.day||99)-(b.day||99))}
+let pdOpen=false;
+function pdCard(){const L=pastDue();if(!L.length)return '';const M=L.filter(x=>x.man),A=L.filter(x=>!x.man);
+  const r=({b,m,day,late,g,man})=>`<label class="pdr"><input type="checkbox" data-paid="${m}|${b.id}" aria-label="Mark ${esc(b.name)} paid for ${mName(m)}"><span class="w"><span class="nm">${g?esc(g.name)+' › ':''}${esc(b.name)}</span><span class="tip">${day?`Due ${MN[+m.slice(5)-1]} ${day} · ${late} day${late===1?'':'s'} ago`:'Unpaid in '+mName(m)}${man?'':' · '+esc(b.pay)}</span>${man&&b.pay?`<span class="man">${esc(b.pay)}</span>`:''}</span><span class="num">${fmt(amt(b,m))}</span></label>`;
+  return `<section class="card pd ${M.length?'':'quiet'}" aria-label="Past-due bills">${M.length?`<h3>${M.length} manual bill${M.length===1?'':'s'} past due</h3><p class="tip" style="margin:0 0 8px">Check one off once it’s paid.</p>${M.map(r).join('')}`:''}
+  ${A.length?`<details class="act" data-pdauto ${pdOpen?'open':''}><summary>${A.length} auto-pay bill${A.length===1?'':'s'} past the due date, not checked off</summary>${A.map(r).join('')}</details>`:''}</section>`}
 function vBills(){const ms=[P,addM(P,1)],ys=[...new Set(ms.map(m=>m.slice(0,4)))],rows=tops().filter(b=>ms.some(m=>active(b,m)));
   return `<div class="bar"><div class="per"><button data-per="-1" aria-label="Previous month">‹</button><h2>${ys.length>1?mName(P):MN[+P.slice(5)-1]} – ${mName(ms[1])}</h2><button data-per="1" aria-label="Next month">›</button>${P!==curM?'<button data-per="0">This Month</button>':''}</div>
   <div class="per"><button class="sm ghost" data-showcase aria-pressed="${showcase}" title="Hide all dollar amounts so you can show the app to others">${showcase?'Showcase Mode: On':'Showcase Mode'}</button><label>Order <select id="sort"><option value="mine">My order</option><option value="due">Due date</option><option value="amt">Amount</option></select></label><button class="pri" data-new>+ Add Bill</button></div></div>
-  <div class="strip">${ms.map(monthCard).join('')}<div class="card yr yrs">${ys.map((y,i)=>`<h3 ${i?'style="margin-top:22px"':''}>${y} net income</h3><div class="big">${fmt(yearIncome(y))}</div><div class="lab">from paychecks${S.prof.jobs.length?'':' — add your jobs on the Income tab'}</div>
+  ${pdCard()}<div class="strip">${ms.map(monthCard).join('')}<div class="card yr yrs">${ys.map((y,i)=>`<h3 ${i?'style="margin-top:22px"':''}>${y} net income</h3><div class="big">${fmt(yearIncome(y))}</div><div class="lab">from paychecks${S.prof.jobs.length?'':' — add your jobs on the Income tab'}</div>
   ${+y<=curY?dBlock(yd(y,curM),'YTD differential'):''}${dBlock(yd(y,'9999-12'),y+' projected differential')}`).join('')}
   <div class="tip" style="margin-bottom:10px">Differentials count only months you track bills in. Projections use what you’ve recorded for past months and usual amounts for the rest.</div>
   <div class="lab">Two-month differential: <b class="${ms.reduce((s,m)=>s+income(m)-billsTotal(m),0)<0?'neg':''}" style="color:var(--sky)">${fmt(ms.reduce((s,m)=>s+income(m)-billsTotal(m),0))}</b></div></div></div>
@@ -610,7 +625,7 @@ app.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(t.name==='sched'){t.closest('form').dataset.s=t.value;return}
   if(!d.paid&&!d.amt&&d.extra==null&&d.memo==null&&t.name!=='mode')return;
   if(!gate()){render();return}
-  if(d.paid){const[m,id]=d.paid.split('|'),b=S.bills[id];(b.group?kids(b).filter(c=>active(c,m)):[b]).forEach(c=>mItem(m,c.id).paid=t.checked);saveMonth(m);render()}
+  if(d.paid){const[m,id]=d.paid.split('|'),b=S.bills[id];(b.group?kids(b).filter(c=>active(c,m)):[b]).forEach(c=>mItem(m,c.id).paid=t.checked);saveMonth(m);if(t.closest('.pd'))toast(`${b.name} marked paid for ${mName(m)}`);render()}
   else if(d.amt){const[m,id]=d.amt.split('|'),v=num(t.value),it=mItem(m,id),base=rateAt(S.bills[id].amts,m,'amt');if(v==null||v===base)delete it.amt;else it.amt=v;saveMonth(m);setTimeout(()=>render(1))}
   else if(d.extra!=null){const v=num(t.value);(S.months[d.extra]||(S.months[d.extra]={items:{}})).extra=v||0;saveMonth(d.extra);setTimeout(()=>render(1))}
   else if(d.memo!=null){(S.months[d.memo]||(S.months[d.memo]={items:{}})).memo=t.value.trim();saveMonth(d.memo)}
@@ -625,6 +640,7 @@ app.addEventListener('click',e=>{const n=e.target.closest('.led .note');if(n&&ma
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.amt,[data-extra]'))e.target.blur()});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(needR&&!editing())render()},0));
 let lastHash=location.hash;
+app.addEventListener('toggle',e=>{if(e.target.matches?.('[data-pdauto]'))pdOpen=e.target.open},true);
 addEventListener('hashchange',()=>{
   if(lastHash==='#income'&&document.querySelector('form.job[data-dirty]')&&!confirm('You have unsaved changes to a job. Leave without saving them?')){history.replaceState(null,'','#income');return}
   lastHash=location.hash;scrollTo(0,0);render()});
