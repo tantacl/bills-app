@@ -102,6 +102,9 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 @media(max-width:600px){.scroll>table>*>tr>:first-child{position:sticky;left:0;z-index:1;background:var(--p);box-shadow:1px 0 0 var(--ln);min-width:130px;max-width:150px}}
 .pd{border-color:#ffd166;margin-bottom:18px;padding:14px 20px}.pd h3{color:#ffd166}.pdr{display:flex;gap:4px 12px;align-items:center;min-height:48px;padding:6px 0;border-top:1px solid var(--ln);color:var(--ink);font-size:16px;cursor:pointer}
 .pdr input{flex:none}.pdr .w{flex:1}.pdr .w span{display:block}.pdr .man{font-size:13px;white-space:normal;width:fit-content;margin-top:4px;padding:1px 8px}.pd details.act{margin:0}.pd details.act summary{min-height:44px;padding:10px 0}.pd.quiet{border-color:var(--ln);padding:2px 20px}
+.rem{border-color:var(--sky);margin-bottom:18px;padding:14px 20px}.rem h3{color:var(--sky)}.remr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}.remr .w{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}.remr .w span{display:block}.remr .b{display:flex;flex-wrap:wrap;gap:8px}
+.rr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;padding:10px 0;border-top:1px solid var(--ln)}.rr .t{grid-column:1/3}.rr .rs{grid-column:1/-1}.rr [data-rd]{grid-row:2;grid-column:1}.rr [data-rf]{grid-row:2;grid-column:2/4}.rr [data-rrm]{grid-row:1;grid-column:3;min-width:40px;min-height:40px}.rr .rs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rr button{align-self:center}@media(max-width:600px){.rr{grid-template-columns:minmax(0,1fr) minmax(0,.7fr) auto}.rr [data-rd],.rr [data-rf]{font-size:15px;padding:8px 6px}}
+#f-dueh{color:#ffd166}
 /* sweep: ledger header stays visible while scrolling on wider screens */
 @media(min-width:1000px){.lw{overflow:visible}.lw .led thead th{position:sticky;top:0;z-index:2;background:var(--p);box-shadow:0 1px 0 var(--ln)}.led th:first-child{width:27%}}
 .yrs .big{font-size:clamp(28px,3vw,38px)}.yrs .big+.lab{margin-bottom:8px}
@@ -114,7 +117,7 @@ table.inv .grp td:first-child{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.trk i{transition:none}}
 </style></head><body>
 <div class="wrap">
-<header><h1>Bills &amp; Income<span class="ver">v1.2</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
+<header><h1>Bills &amp; Income<span class="ver">v2.0</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
 <nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
 <button class="sm pri" id="s-save" title="Save now to the file you opened">Save</button>
@@ -159,6 +162,9 @@ const sorter=(a,b)=>sortBy==='due'?dueN(a)-dueN(b):sortBy==='amt'?rateAt(b.amts,
 const all=()=>Object.values(S.bills);
 const kids=g=>all().filter(b=>b.parent===g.id).sort(sortBy==='amt'?(a,b)=>rateAt(b.amts,P,'amt')-rateAt(a.amts,P,'amt'):(a,b)=>dueN(a)-dueN(b)||(a.name<b.name?-1:1));
 const payH=b=>/manual/i.test(b.pay||'')?`<span class="man">${esc(b.pay)}</span>`:esc(b.pay);
+const isMan=p=>/manual/i.test(p||'')||!/auto/i.test(p||'');
+const dayOf=s=>{const x=/^\s*(\d{1,2})(?:st|nd|rd|th)?\s*$/i.exec(s||'');return x&&+x[1]>=1&&+x[1]<=31?+x[1]:null};
+const ordinal=n=>n+(n>10&&n<14?'th':['th','st','nd','rd'][n%10]||'th');
 const tops=()=>all().filter(b=>!b.parent||!S.bills[b.parent]).sort(sorter);
 const amt=(b,m)=>b.group?kids(b).filter(c=>active(c,m)).reduce((s,c)=>s+amt(c,m),0):(item(m,b.id).amt??rateAt(b.amts,m,'amt'));
 const isPaid=(b,m)=>{if(!b.group)return !!item(m,b.id).paid;const k=kids(b).filter(c=>active(c,m));return k.length>0&&k.every(c=>isPaid(c,m))};
@@ -308,7 +314,7 @@ function cell(b,m){if(!active(b,m))return '<td class="m na">—</td>';const p=is
   if(b.group)return `<td class="m ${p?'paid':''}"><span class="cell">${ck}<span class="num gamt">${fmt(a)}</span></span></td>`;
   const ov=item(m,b.id).amt!=null;return `<td class="m ${p?'paid':''}"><span class="cell">${ck}<input class="amt ${ov?'ov':''}" data-amt="${k}" inputmode="decimal" value="${a}" aria-label="${esc(b.name)} amount ${mName(m)}" title="${ov?'Changed for this month only':'Usual amount — edit to change this month only'}"></span></td>`}
 function row(b,ms,kid){const sh=shut.has(b.id);
-  let h=`<tr class="${b.group?'grp':''} ${kid?'kid':''}"><td>${b.group?`<button class="car" data-tog="${b.id}" aria-expanded="${!sh}" aria-label="Show or hide items">${sh?'▸':'▾'}</button>`:''}<span class="nm">${esc(b.name)}</span>${b.group?` <button class="sm ghost" data-addto="${b.id}" title="Add a bill to ${esc(b.name)}">+Item</button>`:''}${b.note?`<div class="note">${esc(b.note)}</div>`:''}</td>
+  let h=`<tr class="${b.group?'grp':''} ${kid?'kid':''}"><td>${b.group?`<button class="car" data-tog="${b.id}" aria-expanded="${!sh}" aria-label="Show or hide items">${sh?'▸':'▾'}</button>`:''}<span class="nm">${esc(b.name)}</span>${b.group?` <button class="sm ghost" data-addto="${b.id}" title="Add a bill to ${esc(b.name)}">+Item</button>`:''}${b.note?`<div class="note">${esc(b.note)}</div>`:''}${remNext(b)}</td>
   <td class="m num us">${fmt(b.group?kids(b).filter(c=>active(c,ms[0])||active(c,ms[1])).reduce((s,c)=>s+rateAt(c.amts,ms[0],'amt'),0):rateAt(b.amts,ms[0],'amt'))}</td>
   <td class="pay" title="${esc(b.pay)}">${payH(b)}</td><td class="due" title="${esc(b.due)}">${esc(b.due)}</td>${ms.map(m=>cell(b,m)).join('')}<td><button class="sm" data-edit="${b.id}">Edit</button></td></tr>`;
   if(b.group&&!sh)h+=kids(b).filter(c=>ms.some(m=>active(c,m))).map(c=>row(c,ms,1)).join('');return h}
@@ -319,19 +325,32 @@ const dBlock=(d,lab)=>d?`<div class="big ${d.v<0?'neg':''}" style="margin-top:14
    Bills without a day ("Varies", "Weekly") only count once their month is over. Reads the clock each time, since a phone can keep the app open for days. */
 function pastDue(){const t=today(),cm=t.slice(0,7),td=+t.slice(8),out=[];
   for(let m=tStart();m&&m<=cm;m=addM(m,1)){const ld=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
-    leaves(m).forEach(b=>{if(isPaid(b,m)||!amt(b,m))return;const x=/^\s*(\d{1,2})(?:st|nd|rd|th)?\s*$/i.exec(b.due||''),day=x&&+x[1]>=1?Math.min(+x[1],ld):null;
+    leaves(m).forEach(b=>{if(isPaid(b,m)||!amt(b,m))return;const x=dayOf(b.due),day=x?Math.min(x,ld):null;
       if(m===cm&&!(day&&day<td))return;const g=S.bills[b.parent],late=day?Math.round((dUTC(t)-dUTC(m+'-'+pad(day)))/864e5):null;
-      out.push({b,m,day,late,g,man:/manual/i.test(b.pay||'')||!/auto/i.test(b.pay||'')})})}
+      out.push({b,m,day,late,g,man:isMan(b.pay)})})}
   return out.sort((a,b)=>a.m<b.m?-1:a.m>b.m?1:(a.day||99)-(b.day||99))}
 let pdOpen=false;
 function pdCard(){const L=pastDue();if(!L.length)return '';const M=L.filter(x=>x.man),A=L.filter(x=>!x.man);
   const r=({b,m,day,late,g,man})=>`<label class="pdr"><input type="checkbox" data-paid="${m}|${b.id}" aria-label="Mark ${esc(b.name)} paid for ${mName(m)}"><span class="w"><span class="nm">${g?esc(g.name)+' › ':''}${esc(b.name)}</span><span class="tip">${day?`Due ${MN[+m.slice(5)-1]} ${day} · ${late} day${late===1?'':'s'} ago`:'Unpaid in '+mName(m)}${man?'':' · '+esc(b.pay)}</span>${man&&b.pay?`<span class="man">${esc(b.pay)}</span>`:''}</span><span class="num">${fmt(amt(b,m))}</span></label>`;
   return `<section class="card pd ${M.length?'':'quiet'}" aria-label="Past-due bills">${M.length?`<h3>${M.length} manual bill${M.length===1?'':'s'} past due</h3><p class="tip" style="margin:0 0 8px">Check one off once it’s paid.</p>${M.map(r).join('')}`:''}
   ${A.length?`<details class="act" data-pdauto ${pdOpen?'open':''}><summary>${A.length} auto-pay bill${A.length===1?'':'s'} past the due date, not checked off</summary>${A.map(r).join('')}</details>`:''}</section>`}
+/* Reminders live on the bill: rem:[{id,text,date,freq,seen,hid,done}]. They show on the Bills tab from their date on.
+   once: only on the first day the app is opened on or after the date (seen); daily: Hide until Tomorrow sets hid, Done ends it; until: stays until dismissed. */
+const FREQ={until:'Until dismissed',daily:'Daily',once:'Once'};
+const dayName=d=>MN[+d.slice(5,7)-1]+' '+ +d.slice(8)+(d.slice(0,4)===today().slice(0,4)?'':', '+d.slice(0,4));
+const remOver=(r,t)=>!!r.done||(r.freq==='once'&&!!r.seen&&r.seen<t);
+const remDue=()=>{const t=today();return all().flatMap(b=>(b.rem||[]).filter(r=>r.date<=t&&!remOver(r,t)&&!(r.freq==='daily'&&r.hid===t)).map(r=>({b,r}))).sort((x,y)=>x.r.date<y.r.date?-1:x.r.date>y.r.date?1:0)};
+const remNext=b=>{const t=today(),r=(b.rem||[]).filter(r=>!remOver(r,t)).sort((x,y)=>x.date<y.date?-1:1)[0];return r?`<div class="tip">Reminder ${dayName(r.date)}</div>`:''};
+/* Counts a one-time reminder as shown only after the synced data has loaded and the page is on screen, so opening the app can't cause a sync conflict. */
+function remSeen(L){if(!S.ready||document.hidden||(ghOn()&&(ghLoading||ghErr)))return;const N=L.filter(x=>x.r.freq==='once'&&!x.r.seen);if(!N.length)return;N.forEach(x=>x.r.seen=today());put()}
+function remCard(){const L=remDue();if(!L.length)return '';remSeen(L);
+  return `<section class="card rem" aria-label="Reminders"><h3>${L.length} reminder${L.length===1?'':'s'}</h3>${L.map(({b,r})=>{const g=S.bills[b.parent],k=`data-rem="${b.id}|${r.id}"`;
+    return `<div class="remr"><span class="w"><span class="nm">${g?esc(g.name)+' › ':''}${esc(b.name)}</span>${r.text?`<span>${esc(r.text)}</span>`:''}<span class="tip">${dayName(r.date)} · ${r.freq==='once'?'Shows today only':FREQ[r.freq]}</span></span><span class="b">${r.freq==='daily'?`<button class="sm" ${k} data-act="hide">Hide until Tomorrow</button><button class="sm" ${k} data-act="done">Done</button>`:`<button class="sm" ${k} data-act="done">Dismiss</button>`}</span></div>`}).join('')}</section>`}
+function topCards(){const p=pdCard(),r=remCard();return pastDue().some(x=>x.man)?p+r:r+p}
 function vBills(){const ms=[P,addM(P,1)],ys=[...new Set(ms.map(m=>m.slice(0,4)))],rows=tops().filter(b=>ms.some(m=>active(b,m)));
   return `<div class="bar"><div class="per"><button data-per="-1" aria-label="Previous month">‹</button><h2>${ys.length>1?mName(P):MN[+P.slice(5)-1]} – ${mName(ms[1])}</h2><button data-per="1" aria-label="Next month">›</button>${P!==curM?'<button data-per="0">This Month</button>':''}</div>
   <div class="per"><button class="sm ghost" data-showcase aria-pressed="${showcase}" title="Hide all dollar amounts so you can show the app to others">${showcase?'Showcase Mode: On':'Showcase Mode'}</button><label>Order <select id="sort"><option value="mine">My order</option><option value="due">Due date</option><option value="amt">Amount</option></select></label><button class="pri" data-new>+ Add Bill</button></div></div>
-  ${pdCard()}<div class="strip">${ms.map(monthCard).join('')}<div class="card yr yrs">${ys.map((y,i)=>`<h3 ${i?'style="margin-top:22px"':''}>${y} net income</h3><div class="big">${fmt(yearIncome(y))}</div><div class="lab">from paychecks${S.prof.jobs.length?'':' — add your jobs on the Income tab'}</div>
+  ${topCards()}<div class="strip">${ms.map(monthCard).join('')}<div class="card yr yrs">${ys.map((y,i)=>`<h3 ${i?'style="margin-top:22px"':''}>${y} net income</h3><div class="big">${fmt(yearIncome(y))}</div><div class="lab">from paychecks${S.prof.jobs.length?'':' — add your jobs on the Income tab'}</div>
   ${+y<=curY?dBlock(yd(y,curM),'YTD differential'):''}${dBlock(yd(y,'9999-12'),y+' projected differential')}`).join('')}
   <div class="tip" style="margin-bottom:10px">Differentials count only months you track bills in. Projections use what you’ve recorded for past months and usual amounts for the rest.</div>
   <div class="lab">Two-month differential: <b class="${ms.reduce((s,m)=>s+income(m)-billsTotal(m),0)<0?'neg':''}" style="color:var(--sky)">${fmt(ms.reduce((s,m)=>s+income(m)-billsTotal(m),0))}</b></div></div></div>
@@ -573,6 +592,13 @@ df.addEventListener('submit',e=>{e.preventDefault();const a=num($('#d-amt').valu
 
 /* ---------- bill dialog ---------- */
 const dlg=$('#dlg'),bf=$('#bf');let edId=null,delArm=false;
+function remRow(r={}){const t=today(),over=r.id&&remOver(r,t);
+  return `<div class="rr" data-rid="${esc(r.id||'')}"><input class="t" data-rt value="${esc(r.text||'')}" placeholder="e.g. Pay off the balance" aria-label="Reminder text"><input type="date" data-rd required value="${esc(r.date||'')}" aria-label="Remind me on"><select data-rf aria-label="How often">${Object.entries(FREQ).map(([k,v])=>`<option value="${k}" ${k===(r.freq||'until')?'selected':''}>${v}</option>`).join('')}</select><button type="button" class="sm" data-rrm aria-label="Remove this reminder">✕</button>${over?`<div class="rs tip"><span>${r.done?'Dismissed '+dayName(r.done):'Shown '+dayName(r.seen)}</span><button type="button" class="sm" data-ron>Turn Back On</button></div>`:''}</div>`}
+function readRems(old){return [...bf.querySelectorAll('.rr')].map(el=>{const text=el.querySelector('[data-rt]').value.trim(),date=el.querySelector('[data-rd]').value,freq=el.querySelector('[data-rf]').value,o=(old||[]).find(x=>x.id===el.dataset.rid);
+  return o&&o.date===date&&o.freq===freq&&!el.dataset.on?{...o,text}:{id:o?.id||'r'+uid(),text,date,freq}})}
+/* Manual bills need a day of the month, or the past-due list can't catch them. Groups and bills that have already ended are exempt. */
+function checkDue(){const f=$('#f-due'),end=$('#f-end').value,need=!$('#f-isg').checked&&isMan($('#f-pay').value)&&!(end&&end<curM),bad=need&&!dayOf(f.value);
+  $('#f-dueh').hidden=!bad;f.placeholder=need?'15th':'15th, Varies, Weekly';f.setCustomValidity(bad?'Enter a day of the month from 1 to 31, such as 15th.':'')}
 function openBill(id,parent){edId=id;delArm=false;const b=id?S.bills[id]:{name:'',pay:'Auto',due:'',note:'',group:false,parent:parent||null,start:P,end:'',amts:[]};
   const groups=all().filter(g=>g.group&&g.id!==id);
   bf.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">${id?'Edit bill':'Add bill'}</h2>
@@ -581,17 +607,24 @@ function openBill(id,parent){edId=id;delArm=false;const b=id?S.bills[id]:{name:'
   <div class="two"><div class="f am"><label for="f-amt">Usual amount</label><input id="f-amt" inputmode="decimal" value="${id?rateAt(b.amts,P,'amt'):''}" placeholder="$0"></div>
   <div class="f am" id="f-chg" hidden><label for="f-from">New amount starts in</label><input id="f-from" type="month" value="${P}"></div></div>
   <div class="two"><div class="f"><label for="f-pay">Payment</label><input id="f-pay" autocomplete="off" value="${esc(b.pay)}"></div>
-  <div class="f"><label for="f-due">Due date</label><input id="f-due" value="${esc(b.due)}" placeholder="15th, Varies, Weekly"></div></div>
+  <div class="f"><label for="f-due">Due date</label><input id="f-due" value="${esc(b.due)}" aria-describedby="f-dueh"></div></div>
+  <p class="tip" id="f-dueh" style="margin:0" hidden>Manual bills need a day, such as 15th, so you’re told when one is past due. Any payment without the word “Auto” counts as manual.</p>
   <div class="f"><label for="f-grp">Part of group</label><select id="f-grp"><option value="">None</option>${groups.map(g=>`<option value="${g.id}" ${b.parent===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></div>
   <div class="f"><label for="f-note">Note</label><textarea id="f-note" placeholder="Shown under the bill every month">${esc(b.note)}</textarea></div>
+  <div class="f"><label>Reminders</label><div id="f-rems">${(b.rem||[]).map(remRow).join('')}</div><div><button type="button" class="sm" data-radd>+ Add Reminder</button></div>
+  <span class="tip" id="f-remh">Shown at the top of the Bills tab from the date you pick. Once: only the first day you open the app. Daily: comes back each day until you press Done.</span></div>
   <div class="two"><div class="f"><label for="f-start">First month</label><input id="f-start" type="month" value="${esc(b.start||'')}"></div><div class="f"><label for="f-end">Last month (blank = ongoing)</label><input id="f-end" type="month" value="${esc(b.end||'')}"></div></div>
   <div class="acts"><span style="display:flex;gap:8px;flex-wrap:wrap">${id?`${b.parent&&S.bills[b.parent]?'':`<button type="button" data-mv="-1" title="Move up in My order">▲ Move Up</button><button type="button" data-mv="1" title="Move down in My order">▼ Move Down</button>`}<button type="button" data-retire title="Keeps it in past months, hides it from ${mName(curM)} on">Retire (Hide Future Bills)</button><button type="button" class="dang" data-del>Delete Bill and History</button>`:''}</span>
   <span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-cancel>Cancel</button></span></div>`;
   if(id){const a0=String(rateAt(b.amts,P,'amt'));$('#f-amt').oninput=e=>{$('#f-chg').hidden=(num(e.target.value)??0)===+a0}}
-  const tg=()=>{const g=$('#f-isg').checked;bf.querySelectorAll('.am').forEach(e=>e.style.display=g?'none':'');$('#f-grp').closest('.f').style.display=g?'none':''};$('#f-isg').onchange=tg;tg();dlg.showModal()}
+  const tg=()=>{const g=$('#f-isg').checked;bf.querySelectorAll('.am').forEach(e=>e.style.display=g?'none':'');$('#f-grp').closest('.f').style.display=g?'none':''};$('#f-isg').onchange=()=>{tg();checkDue()};tg();checkDue();remHelp();dlg.showModal()}
+const remHelp=()=>{$('#f-remh').hidden=!bf.querySelector('.rr')};
+bf.addEventListener('input',checkDue);
 function saveBill(e){e.preventDefault();const name=$('#f-name').value.trim();if(!name)return;
   const b=edId?clone(S.bills[edId]):{id:'b'+uid(),order:Math.max(0,...all().map(x=>x.order||0))+1,amts:[]};
   Object.assign(b,{name,pay:$('#f-pay').value.trim(),due:$('#f-due').value.trim(),note:$('#f-note').value.trim(),group:$('#f-isg').checked,parent:$('#f-isg').checked?null:($('#f-grp').value||null),start:$('#f-start').value||null,end:$('#f-end').value||null});
+  if(!b.group&&isMan(b.pay)&&dayOf(b.due))b.due=ordinal(dayOf(b.due));
+  const R=readRems(b.rem);if(R.length)b.rem=R;else delete b.rem;
   if(!b.group){const a=num($('#f-amt').value)??0,from=(edId?$('#f-from').value:'')||b.start||P;if(!b.amts.length||rateAt(b.amts,from,'amt')!==a)b.amts=b.amts.filter(r=>r.from!==from).concat({from,amt:a})}
   S.bills[b.id]=b;B.bill(b);dlg.close();render();toast('Saved '+name)}
 bf.addEventListener('submit',saveBill);
@@ -605,14 +638,18 @@ function move(id,dir){const b=S.bills[id];if(!b)return;const par=b.parent&&S.bil
 bf.addEventListener('click',e=>{const t=e.target;
   if(t.matches('[data-mv]')&&edId){move(edId,+t.dataset.mv);return}
   if(t.matches('[data-cancel]'))dlg.close();
-  if(t.matches('[data-retire]')){$('#f-end').value=addM(curM,-1);toast('Last month set — press Save to keep it')}
+  if(t.matches('[data-radd]')){$('#f-rems').insertAdjacentHTML('beforeend',remRow());remHelp();$('#f-rems').lastElementChild.querySelector('[data-rt]').focus();return}
+  if(t.matches('[data-rrm]')){t.closest('.rr').remove();remHelp();return}
+  if(t.matches('[data-ron]')){t.closest('.rr').dataset.on='1';t.closest('.rs').textContent='On again once you press Save';return}
+  if(t.matches('[data-retire]')){$('#f-end').value=addM(curM,-1);checkDue();toast('Last month set — press Save to keep it')}
   if(t.matches('[data-del]')){if(!delArm){delArm=true;t.textContent='Click Again to Delete From Every Month and History';return}
     const b=S.bills[edId];kids(b).forEach(c=>{const n={...c,parent:null};S.bills[c.id]=n;B.bill(n)});delete S.bills[edId];B.del(edId);dlg.close();render();toast('Deleted '+b.name)}});
 
 /* ---------- events ---------- */
 const gate=()=>{if(!S.ready){toast('Still loading your data — try again in a moment');return false}return true};
 app.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
-  if(d.per!=null){P=d.per==='0'?curM:addM(P,+d.per);render()}
+  if(d.rem){if(!gate())return;const[id,rid]=d.rem.split('|'),b=S.bills[id],r=b?.rem?.find(x=>x.id===rid);if(!r)return;if(d.act==='hide')r.hid=today();else r.done=today();B.bill(b);render();toast(d.act==='hide'?'Hidden until tomorrow':'Reminder dismissed')}
+  else if(d.per!=null){P=d.per==='0'?curM:addM(P,+d.per);render()}
   else if(d.tog){shut.has(d.tog)?shut.delete(d.tog):shut.add(d.tog);localStorage.setItem('bi-shut',JSON.stringify([...shut]));render()}
   else if('new' in d){gate()&&openBill(null)}else if(d.addto){gate()&&openBill(null,d.addto)}else if(d.edit){gate()&&openBill(d.edit)}
   else if(d.goto){P=d.goto;location.hash='#bills'}
