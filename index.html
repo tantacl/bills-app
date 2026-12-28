@@ -394,10 +394,15 @@ function SV(){return S.sav||(S.sav={goals:[],tx:[]})}
 const gKids=g=>SV().goals.filter(x=>x.parent===g.id).sort((a,b)=>(a.order??0)-(b.order??0));
 const gTops=()=>SV().goals.filter(x=>!x.parent||!SV().goals.some(y=>y.id===x.parent)).sort((a,b)=>(a.order??0)-(b.order??0));
 const gIds=g=>[g.id,...gKids(g).flatMap(gIds)];
-const gSaved=g=>{const ids=new Set(gIds(g));return SV().tx.filter(x=>ids.has(x.goal)).reduce((s,x)=>s+(+x.amt||0),0)};
+/* A savings entry with qty is held as shares of a Schwab fund: amt is what was put in, and its value follows the fund's latest Schwab price. */
+const pxOf=sym=>{const k=String(sym||'').trim().toUpperCase();for(const a of SCH?.accounts||[])for(const p of a.positions||[])if(String(p.symbol).toUpperCase()===k&&+p.qty>0&&+p.value>0)return p.value/p.qty;return 0};
+const txVal=x=>{const p=x.qty?pxOf(x.acct):0;return p?Math.round(x.qty*p*100)/100:+x.amt||0};
+const heldAs=L=>{const T=L.filter(x=>x.qty&&pxOf(x.acct)),put=T.reduce((s,x)=>s+(+x.amt||0),0),val=T.reduce((s,x)=>s+txVal(x),0);return{n:T.length,put,val,gain:val-put}};
+const heldLine=ids=>{const h=heldAs(SV().tx.filter(x=>ids.has(x.goal)));return h.n?`<p class="st">Includes <b class="num">${fmt(h.val)}</b> held in Schwab funds: ${h.gain<0?'down':'up'} <b class="num ${h.gain<0?'neg':''}">${fmt(Math.abs(h.gain))}</b>${h.put>0?` (${pctS(Math.abs(h.gain)/h.put*100)})`:''} from the ${fmt(h.put)} put in.</p>`:''};
+const gSaved=g=>{const ids=new Set(gIds(g));return SV().tx.filter(x=>ids.has(x.goal)).reduce((s,x)=>s+txVal(x),0)};
 const gTarget=g=>(+g.target||0)||gKids(g).reduce((s,k)=>s+gTarget(k),0);
 const acctList=()=>[...new Set(SV().tx.map(x=>(x.acct||'').trim()).filter(Boolean))].sort();
-const savIn=name=>SV().tx.filter(x=>(x.acct||'').trim().toLowerCase()===String(name).toLowerCase()).reduce((s,x)=>s+(+x.amt||0),0);
+const savIn=name=>SV().tx.filter(x=>(x.acct||'').trim().toLowerCase()===String(name).toLowerCase()).reduce((s,x)=>s+txVal(x),0);
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const mDiff=(a,b)=>{const[y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return (y2-y1)*12+(m2-m1)};
 const pace=g=>{const ids=new Set(gIds(g));return SV().tx.filter(x=>ids.has(x.goal)&&!x.start&&x.date.slice(0,7)>=addM(curM,-3)&&x.date.slice(0,7)<curM).reduce((s,x)=>s+(+x.amt||0),0)/3};
@@ -408,16 +413,16 @@ function gPlan(g){const sv=gSaved(g),tg=gTarget(g),left=Math.max(0,tg-sv),pc3=pa
   if(tg&&left>0&&pc3>0)eta=`At your pace over the last 3 months (${fmt(pc3)} a month), you’ll reach it in ${mName(addM(curM,Math.ceil(left/pc3)))}.`;
   return {sv,tg,left,plan,eta}}
 function gCard(g){const {sv,tg,plan,eta}=gPlan(g),pc=tg?Math.max(0,Math.min(100,sv/tg*100)):0,K=gKids(g),ids=new Set(gIds(g)),name=id=>SV().goals.find(x=>x.id===id)?.name||'';
-  const ac={};SV().tx.filter(x=>ids.has(x.goal)).forEach(x=>{const k=(x.acct||'').trim()||'Not specified';ac[k]=(ac[k]||0)+(+x.amt||0)});
+  const ac={};SV().tx.filter(x=>ids.has(x.goal)).forEach(x=>{const k=(x.acct||'').trim()||'Not specified';ac[k]=(ac[k]||0)+txVal(x)});
   const acs=Object.entries(ac).filter(([,v])=>Math.abs(v)>=0.005);
   const tx=SV().tx.filter(x=>ids.has(x.goal)).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
   return `<div class="card goal"><div class="gh"><h3>${esc(g.name)}</h3><button class="sm" data-gedit="${esc(g.id)}">Edit</button></div>
   <div class="big">${fmt(sv)}</div><div class="lab" style="margin:0">${tg?'of '+fmt(tg)+' · '+Math.round(pc)+'%':'no target set'}${g.due?' · by '+mName(g.due):''}</div>
   ${tg?`<div class="trk inc"><i style="width:${pc}%"></i></div>`:''}${plan?`<p class="st">${plan}</p>`:''}${eta?`<p class="st">${eta}</p>`:''}
-  ${acs.length?`<p class="st">Kept in: ${acs.map(([k,v])=>`${esc(k)} <b class="num">${fmt(v)}</b>`).join(' · ')}</p>`:''}${g.note?`<div class="note">${esc(g.note)}</div>`:''}
-  ${K.length?`<div class="kids">${K.map(k=>{const p=gPlan(k),kp=p.tg?Math.max(0,Math.min(100,p.sv/p.tg*100)):0;return `<div class="kid"><div class="kh"><span>${esc(k.name)}</span><span class="num">${fmt(p.sv)}${p.tg?' of '+fmt(p.tg):''}</span><button class="sm" data-gedit="${esc(k.id)}">Edit</button></div>${p.tg?`<div class="trk inc mini"><i style="width:${kp}%"></i></div>`:''}${k.note?`<div class="note">${esc(k.note)}</div>`:''}</div>`}).join('')}</div>`:''}
+  ${acs.length?`<p class="st">Kept in: ${acs.map(([k,v])=>`${esc(k)} <b class="num">${fmt(v)}</b>`).join(' · ')}</p>`:''}${heldLine(new Set([g.id]))}${g.note?`<div class="note">${esc(g.note)}</div>`:''}
+  ${K.length?`<div class="kids">${K.map(k=>{const p=gPlan(k),kp=p.tg?Math.max(0,Math.min(100,p.sv/p.tg*100)):0;return `<div class="kid"><div class="kh"><span>${esc(k.name)}</span><span class="num">${fmt(p.sv)}${p.tg?' of '+fmt(p.tg):''}</span><button class="sm" data-gedit="${esc(k.id)}">Edit</button></div>${p.tg?`<div class="trk inc mini"><i style="width:${kp}%"></i></div>`:''}${heldLine(new Set(gIds(k)))}${k.note?`<div class="note">${esc(k.note)}</div>`:''}</div>`}).join('')}</div>`:''}
   <div class="gacts"><button class="sm" data-dep="${esc(g.id)}">Log a Deposit</button></div>
-  ${tx.length?`<details class="act"><summary>Activity (${tx.length})</summary><table>${tx.map(x=>`<tr><td class="num">${esc(dShow(x.date))}</td><td>${K.length&&x.goal!==g.id?esc(name(x.goal))+(x.note?' · ':''):''}${esc(x.note||'')}</td><td>${esc(x.acct||'')}</td><td class="num ${x.amt<0?'neg':''}" style="text-align:right">${fmt(x.amt)}</td><td style="text-align:right"><button class="sm" data-tdel="${esc(x.id)}" aria-label="Delete this entry">✕</button></td></tr>`).join('')}</table></details>`:''}</div>`}
+  ${tx.length?`<details class="act"><summary>Activity (${tx.length})</summary><table>${tx.map(x=>`<tr><td class="num">${esc(dShow(x.date))}</td><td>${K.length&&x.goal!==g.id?esc(name(x.goal))+(x.note?' · ':''):''}${esc(x.note||'')}${x.qty?`<div class="tip">${(+Math.abs(x.qty).toFixed(3)).toLocaleString('en-US')} shares · ${fmt(Math.abs(x.amt))} ${x.amt<0?'taken out':'put in'}</div>`:''}</td><td>${esc(x.acct||'')}</td><td class="num ${x.amt<0?'neg':''}" style="text-align:right">${fmt(txVal(x))}</td><td style="text-align:right"><button class="sm" data-tdel="${esc(x.id)}" aria-label="Delete this entry">✕</button></td></tr>`).join('')}</table></details>`:''}</div>`}
 function vSav(){const G=gTops(),tot=G.reduce((s,g)=>s+gSaved(g),0),tt=G.reduce((s,g)=>s+gTarget(g),0),mon=SV().tx.filter(x=>!x.start&&x.date.slice(0,7)===curM).reduce((s,x)=>s+(+x.amt||0),0);
   return `<div class="bar"><p class="lab" style="margin:0">Money set aside for each goal. Log a deposit whenever you move money into savings.</p><div class="per"><button data-dep="">Log a Deposit</button><button class="pri" data-gnew>+ Add Goal</button></div></div>
   <div class="strip"><div class="card"><h3>Total saved</h3><div class="big">${fmt(tot)}</div><div class="lab">across ${G.length} goal${G.length===1?'':'s'}</div></div>
@@ -477,7 +482,7 @@ function vChart(){const ids=pfAccts().map(a=>a.id);const P=(SCH?.snapshots||[]).
   <polyline points="${pts}" fill="none" stroke="var(--sky)" stroke-width="2.5" stroke-linejoin="round"/>${P.map(s=>`<circle cx="${X(s.date).toFixed(1)}" cy="${Y(+s.value).toFixed(1)}" r="3" fill="var(--sky)"><title>${esc(s.date)}: ${fmt(s.value)}</title></circle>`).join('')}
   <text x="${pl}" y="${H-6}" fill="var(--mut)" font-size="13">${esc(dShow(P[0].date))}</text><text x="${W-pr}" y="${H-6}" fill="var(--mut)" font-size="13" text-anchor="end">${esc(dShow(P.at(-1).date))}</text>
   <text x="${pl}" y="16" fill="var(--mut)" font-size="13">${fmt(vs[0])} · low ${fmt(lo)} · high ${fmt(hi)}</text><text x="${W-pr}" y="16" fill="#fff" font-size="14" text-anchor="end">${fmt(vs.at(-1))}</text></svg></div>`}
-function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h)=>s+h.ear,0),G=H.filter(h=>h.cost>0),gain=G.reduce((s,h)=>s+h.value-h.cost,0),cost=G.reduce((s,h)=>s+h.cost,0);
+function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h)=>s+h.ear,0),G=H.filter(h=>h.cost>0),sg=PF==='me'?heldAs(SV().tx):{n:0,put:0,gain:0},gain=G.reduce((s,h)=>s+h.value-h.cost,0)-sg.gain,cost=G.reduce((s,h)=>s+h.cost,0)-sg.put;
   const cs=I.cats.reduce((s,c)=>s+(+c.pct||0),0),mx=Math.max(1,...I.cats.map(c=>Math.max(+c.pct||0,total?(c.subs||[]).reduce((s,x)=>s+(cur[x.id]||0),0)/total*100:0)));
   const rowsA=I.cats.map(c=>{const cc=(c.subs||[]).reduce((s,x)=>s+(cur[x.id]||0),0),ct=total*(+c.pct||0)/100,ss=(c.subs||[]).reduce((s,x)=>s+(+x.pct||0),0),sh=shut.has('cat-'+c.id);
     let h=`<tr class="grp"><td><button class="car" data-tog="cat-${esc(c.id)}" aria-expanded="${!sh}" aria-label="Show or hide subcategories">${sh?'▸':'▾'}</button>${invEdit?`<input class="nmi" data-cname="${esc(c.id)}" value="${esc(c.name)}" aria-label="Category name"> <button class="sm" data-sadd="${esc(c.id)}">+ Add Subcategory</button> <button class="sm dang" data-cdel="${esc(c.id)}">Remove</button>`:`<span class="nm">${esc(c.name)}</span>`}${(c.subs||[]).length>1&&Math.abs(ss-100)>0.05?`<div class="note neg">Subcategories add up to ${pctS(ss)}, not 100%</div>`:''}</td>
@@ -496,7 +501,7 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
    <li>${ghOn()?`The script uploads <b>schwab-data.json</b> to your private GitHub data repo. Back here, on your PC or phone, click <b>Reload Schwab Data</b>.`:`Back here, click <b>Link Schwab File</b> and choose <b>schwab-data.json</b> in the same folder.`} Run Update Schwab.bat whenever you want fresh numbers; Schwab asks you to sign in again about once a week.</li></ol>
    <p class="tip">Until then you can add cash held outside Schwab with +Add Outside Account.</p></div>`}
   <div class="strip"><div class="card"><h3>Invested</h3><div class="big">${fmt(total)}</div><div class="lab">counted toward your allocation</div></div>
-  <div class="card"><h3>Gain on Schwab holdings</h3><div class="big ${gain<0?'neg':''}">${cost?fmt(gain):'—'}</div><div class="lab">${cost?pctS(gain/cost*100)+' over cost of '+fmt(cost):'shows once Schwab data is linked'}</div></div>
+  <div class="card"><h3>Gain on Schwab holdings</h3><div class="big ${gain<0?'neg':''}">${cost?fmt(gain):'—'}</div><div class="lab">${cost?pctS(gain/cost*100)+' over cost of '+fmt(cost)+(sg.n?', not counting shares held for savings goals':''):'shows once Schwab data is linked'}</div></div>
   ${PF==='kids'?`<div class="card yr"><h3>${kidSel==='all'||pfAccts().length!==1?'Accounts':'Account'}</h3><div class="lab">${pfAccts().map(a=>`${esc(kidName(a))} · <b>${esc(a.id)}</b> · ${fmt(a.value)}`).join('<br>')||'No accounts yet'}</div></div></div>`:`<div class="card yr"><h3>Held for savings goals</h3><div class="big" style="color:#fff">${fmt(ear)}</div><div class="lab">left out of the allocation. A holding is matched when a savings deposit is “Kept in” its symbol, such as SGOV.</div></div></div>`}
   <div class="bar" style="margin-top:4px"><h2 style="margin:0;font-weight:300;font-size:28px">Target allocation</h2><div class="per">${PF==='kids'&&!INV().cats.length&&S.inv?.cats?.length?'<button data-ccopy>Copy My Categories</button>':''}${invEdit?'<button data-cadd>+ Add Category</button>':''}<button data-invedit>${invEdit?'Done Editing':'Edit Categories'}</button></div></div>
   ${I.cats.length&&Math.abs(cs-100)>0.05?`<p class="note neg" style="margin:0 0 8px">Category targets add up to ${pctS(cs)}, not 100%.</p>`:''}
@@ -582,12 +587,13 @@ function openDep(gid){const G=gTops();if(!G.length){toast('Add a goal first');re
   <div class="two"><div class="f"><label for="d-k">Type</label><select id="d-k"><option value="1">Deposit</option><option value="-1">Withdrawal</option></select></div><div class="f"><label for="d-amt">Amount</label><input id="d-amt" inputmode="decimal" placeholder="$0" required></div></div>
   <div class="f"><label for="d-goal">Goal</label><select id="d-goal">${opts}</select></div>
   <div class="two"><div class="f"><label for="d-acct">Kept in</label><input id="d-acct" list="accts" value="SGOV" placeholder="e.g. SGOV"></div><div class="f"><label for="d-date">Date</label><input id="d-date" type="date" value="${today()}"></div></div>
+  <div class="f" id="d-shf" hidden><label for="d-sh">Shares (optional)</label><input id="d-sh" inputmode="decimal" placeholder="e.g. 50"><span class="tip">Fill this in and the value follows the fund’s Schwab price. Leave it blank to keep a fixed dollar amount.</span></div>
   <div class="f"><label for="d-note">Note (optional)</label><input id="d-note"></div>
   <div class="acts"><span></span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-dcancel>Cancel</button></span></div>`;
-  ddlg.showModal();$('#d-amt').focus()}
+  $('#d-acct').oninput=()=>{$('#d-shf').hidden=!pxOf($('#d-acct').value)};$('#d-acct').oninput();ddlg.showModal();$('#d-amt').focus()}
 df.addEventListener('click',e=>{if(e.target.matches('[data-dcancel]'))ddlg.close()});
 df.addEventListener('submit',e=>{e.preventDefault();const a=num($('#d-amt').value);if(!a){toast('Enter an amount');return}const k=+$('#d-k').value;
-  SV().tx.push({id:'t'+uid(),goal:$('#d-goal').value,date:$('#d-date').value||today(),amt:Math.abs(a)*k,acct:$('#d-acct').value.trim(),note:$('#d-note').value.trim()});
+  SV().tx.push({id:'t'+uid(),goal:$('#d-goal').value,date:$('#d-date').value||today(),amt:Math.abs(a)*k,acct:$('#d-acct').value.trim(),note:$('#d-note').value.trim(),...(!$('#d-shf').hidden&&num($('#d-sh').value)?{acct:$('#d-acct').value.trim().toUpperCase(),qty:Math.abs(num($('#d-sh').value))*k}:{})});
   put();ddlg.close();render();toast((k<0?'Withdrawal':'Deposit')+' of '+fmt(Math.abs(a))+' logged')});
 
 /* ---------- bill dialog ---------- */
