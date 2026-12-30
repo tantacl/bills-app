@@ -105,6 +105,7 @@ details.act{background:transparent;border:0;margin:10px 0 0}details.act summary{
 .rem{border-color:var(--sky);margin-bottom:18px;padding:14px 20px}.rem h3{color:var(--sky)}.remr{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--ln)}.remr .w{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}.remr .w span{display:block}.remr .b{display:flex;flex-wrap:wrap;gap:8px}
 .rr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;padding:10px 0;border-top:1px solid var(--ln)}.rr .t{grid-column:1/3}.rr .rs{grid-column:1/-1}.rr [data-rd]{grid-row:2;grid-column:1}.rr [data-rf]{grid-row:2;grid-column:2/4}.rr [data-rrm]{grid-row:1;grid-column:3;min-width:40px;min-height:40px}.rr .rs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rr button{align-self:center}@media(max-width:600px){.rr{grid-template-columns:minmax(0,1fr) minmax(0,.7fr) auto}.rr [data-rd],.rr [data-rf]{font-size:15px;padding:8px 6px}}
 #f-dueh{color:#ffd166}
+table.inv.ed .grp td:first-child{white-space:normal}table.inv.ed .grp .nmi{width:calc(100% - 42px)}table.inv.ed td:first-child button.sm{margin-top:6px}@media(max-width:600px){table.inv.ed>*>tr>:first-child{min-width:196px;max-width:196px}}
 /* sweep: ledger header stays visible while scrolling on wider screens */
 @media(min-width:1000px){.lw{overflow:visible}.lw .led thead th{position:sticky;top:0;z-index:2;background:var(--p);box-shadow:0 1px 0 var(--ln)}.led th:first-child{width:27%}}
 .yrs .big{font-size:clamp(28px,3vw,38px)}.yrs .big+.lab{margin-bottom:8px}
@@ -120,9 +121,10 @@ table.inv .grp td:first-child{white-space:nowrap}
 <header><h1>Bills &amp; Income<span class="ver">v2.1</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
 <nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
+<button class="sm ghost" id="s-show" aria-pressed="false" title="Hide dollar amounts and share counts so you can show the app to others">Showcase Mode</button>
 <button class="sm pri" id="s-save" title="Save now to the file you opened">Save</button>
 <button class="sm" id="s-open" title="Load a data file and keep saving to it">Open File</button><button class="sm" id="s-new" title="Save to a new file and keep saving there">Save As</button>
-<button class="sm" id="s-exp" title="Download a dated copy; keeps saving to your current file">Download Backup</button><button class="sm" id="s-gh" title="Save to a private GitHub repo so your phone and PC share the same data">GitHub Sync</button></span></div>
+<button class="sm" id="s-exp" title="Download a dated copy; keeps saving to your current file">Download Backup</button><button class="sm" id="s-res" title="Replace everything in the app with a backup you downloaded">Restore a Backup</button><input type="file" id="s-file" accept=".json,application/json" hidden><button class="sm" id="s-gh" title="Save to a private GitHub repo so your phone and PC share the same data">GitHub Sync</button></span></div>
 <main id="app"><p class="empty">Loading your bills…</p></main>
 <p class="tip" style="margin:30px 0">Your data is kept in this browser and saved automatically after every change: to your private GitHub data repo once GitHub Sync is set up, or to your data file.</p>
 </div>
@@ -140,13 +142,22 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const ML=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const pad=n=>String(n).padStart(2,'0');
-const now=new Date(), curM=now.getFullYear()+'-'+pad(now.getMonth()+1), curY=now.getFullYear();
+const monthNow=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+let curM=monthNow(), curY=+curM.slice(0,4);
 const addM=(k,n)=>{let[y,m]=k.split('-').map(Number);m+=n-1;y+=Math.floor(m/12);m=((m%12)+12)%12;return y+'-'+pad(m+1)};
 const mName=(k,long)=>{const[y,m]=k.split('-').map(Number);return (long?ML:MN)[m-1]+' '+y};
 const pStart=k=>Number(k.slice(5))%2?k:addM(k,-1);
 let showcase=localStorage.getItem('bi-showcase')==='1';document.documentElement.classList.toggle('showcase',showcase);
 const fmt=v=>{if(showcase)return '$•••';const r=Math.round((+v||0)*100)/100;return (r<0?'−':'')+'$'+Math.abs(r).toLocaleString('en-US',{minimumFractionDigits:r%1?2:0,maximumFractionDigits:2})};
-const num=s=>{const v=parseFloat(String(s).replace(/[$,\s]/g,''));return isNaN(v)?null:v};
+/* Reads "1,200.50" and sums such as "50+25" or "3*19.99". Anything else is null. */
+const fmtQ=q=>showcase?'•••':(+(+q||0).toFixed(3)).toLocaleString('en-US');
+const num=s=>{const t=String(s??'').replace(/[$,\s]/g,'').replace(/[−–]/g,'-').replace(/[×x]/gi,'*').replace(/÷/g,'/'),N='-?(?:\\d+\\.?\\d*|\\.\\d+)';
+  if(!new RegExp('^\\+?'+N+'(?:[-+*/]'+N+')*$').test(t))return null;
+  const k=t.replace(/^\+/,'').match(new RegExp('(?<![\\d.])'+N+'|[-+*/]|'+N.slice(2),'g'));let sum=0,cur=+k[0];
+  for(let i=1;i<k.length;i+=2){const o=k[i],v=+k[i+1];if(o==='*')cur*=v;else if(o==='/')cur/=v;else{sum+=cur;cur=o==='-'?-v:v}}
+  const v=sum+cur;return isFinite(v)?Math.round(v*1e6)/1e6:null};
+const cents=v=>v==null?null:Math.round(v*100)/100;
+const unread=s=>String(s??'').trim()!==''&&num(s)==null, unreadMsg=s=>`Can’t read “${String(s).trim()}”. Enter a number, or a sum such as 50+25.`;
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const clone=o=>JSON.parse(JSON.stringify(o??{}));
 let S={prof:{jobs:[],mode:'avg'},bills:{},months:{},ready:false}, P=curM, B=null, needR=false;
@@ -157,8 +168,9 @@ const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clea
 const rateAt=(list,m,f)=>{const l=[...(list||[])].sort((a,b)=>a.from<b.from?-1:1);let v=l[0]?.[f]??0;for(const r of l)if(r.from<=m)v=r[f];return +v||0};
 const active=(b,m)=>(!b.start||b.start<=m)&&(!b.end||m<=b.end);
 const item=(m,id)=>S.months[m]?.items?.[id]||{};
-const dueN=b=>{const x=parseInt(String(b.due).replace(/\D+/,''));return isNaN(x)?99:x};
-const sorter=(a,b)=>sortBy==='due'?dueN(a)-dueN(b):sortBy==='amt'?rateAt(b.amts,P,'amt')-rateAt(a.amts,P,'amt'):(a.order??0)-(b.order??0);
+const dueN=b=>{const x=/^\s*(\d{1,2})\s*$|\b(\d{1,2})(?:st|nd|rd|th)\b/i.exec(b.due||''),d=x?+(x[1]||x[2]):0;return d>=1&&d<=31?d:99};  // "Every 2 weeks" has no day
+const usual=b=>b.group?all().filter(c=>c.parent===b.id&&(active(c,P)||active(c,addM(P,1)))).reduce((s,c)=>s+rateAt(c.amts,P,'amt'),0):rateAt(b.amts,P,'amt');
+const sorter=(a,b)=>sortBy==='due'?dueN(a)-dueN(b):sortBy==='amt'?usual(b)-usual(a):(a.order??0)-(b.order??0);
 const all=()=>Object.values(S.bills);
 const kids=g=>all().filter(b=>b.parent===g.id).sort(sortBy==='amt'?(a,b)=>rateAt(b.amts,P,'amt')-rateAt(a.amts,P,'amt'):(a,b)=>dueN(a)-dueN(b)||(a.name<b.name?-1:1));
 const payH=b=>/manual/i.test(b.pay||'')?`<span class="man">${esc(b.pay)}</span>`:esc(b.pay);
@@ -175,7 +187,8 @@ function paydays(j,m){const[y,mo]=m.split('-').map(Number),first=Date.UTC(y,mo-1
   if(j.sched==='semi')return [...new Set([+j.d1||15,+j.d2||31].map(d=>Math.min(d,ld)))].sort((a,b)=>a-b).map(d=>Date.UTC(y,mo-1,d));
   if(!j.anchor)return [];const a=dUTC(j.anchor),D=12096e5,out=[];for(let t=a+Math.ceil((first-a)/D)*D;t<=last;t+=D)out.push(t);return out}
 const perYear=j=>j.sched==='semi'?24:26;
-function jobMonth(j,m,mode){const net=rateAt(j.rates,m,'net'),bonus=+j.bonus||0,bm=+j.bonusMonth||0;
+const jobOn=(j,m)=>(!j.start||j.start<=m)&&(!j.end||m<=j.end);
+function jobMonth(j,m,mode){if(!jobOn(j,m))return 0;const net=rateAt(j.rates,m,'net'),bonus=+j.bonus||0,bm=+j.bonusMonth||0;
   if(mode==='avg')return net*perYear(j)/12+bonus/12;
   return paydays(j,m).length*net+(bm?(+m.slice(5)===bm?bonus:0):bonus/12)}
 const extra=m=>+(S.months[m]?.extra)||0;
@@ -198,7 +211,7 @@ const idb=(mode,fn)=>new Promise((ok,no)=>{const r=indexedDB.open('bills-income'
 const getH=()=>idb('readonly',s=>s.get('file')).catch(()=>null), setH=h=>idb('readwrite',s=>s.put(h,'file')).catch(()=>{});
 const tm=d=>d?new Date(d).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'}):'';
 function status(){const s=$('#sync'),t=$('#sst'),G=ghOn(),pick=!!window.showOpenFilePicker;
-  $('#s-open').style.display=$('#s-new').style.display=G||!pick?'none':'';$('#s-gh').textContent=G?'GitHub Sync: On':'GitHub Sync';
+  $('#s-open').style.display=$('#s-new').style.display=G||!pick?'none':'';$('#s-res').style.display=G||!pick?'':'none';$('#s-gh').textContent=G?'GitHub Sync: On':'GitHub Sync';
   if(G){s.classList.toggle('warn',!!ghErr);t.innerHTML=ghErr?esc(ghErr):ghLoading?`Checking GitHub for changes…`:ghBusy||ghDirty?`Saving to GitHub…`:`<span title="Private data repo: ${esc(gh.repo)}">Synced with GitHub</span>${lastSaved?' · last saved '+esc(tm(lastSaved)):''}`;return}
   s.classList.toggle('warn',!fileOK);
   t.innerHTML=fileOK?`Auto-saving to <b>${esc(fh.name)}</b>${lastSaved?' · last saved '+esc(tm(lastSaved)):''}`:fh?`Click anywhere (or Save) and allow Chrome to keep saving to <b>${esc(fh.name)}</b>. Your changes are safe in this browser until then.`:pick?`Not linked to a data file yet — changes are kept in this browser only. Use Open File, Save As or GitHub Sync.`:`Changes are kept in this browser only. Set up GitHub Sync to see the same data as your other devices.`}
@@ -218,6 +231,11 @@ $('#s-save').onclick=async()=>{if(ghOn()){clearTimeout(saveT);const d=pack();S.s
   if(await serial('file',()=>writeFile(d))!==false&&fileOK)toast('Saved to '+fh.name)};
 document.addEventListener('pointerdown',e=>{if(fh&&!fileOK&&!e.target.closest('#sync'))reconnect()});
 $('#s-exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(pack(),null,1)],{type:'application/json'}));a.download='bills-backup-'+new Date().toLocaleDateString('en-CA')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+$('#s-res').onclick=()=>{if(gate())$('#s-file').click()};
+$('#s-file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let d=null;try{d=JSON.parse(await f.text())}catch{}
+  if(!valid(d)){toast('That isn’t a backup from this app');return}
+  const n=Object.keys(d.bills).length;if(!confirm(`Replace everything in the app with this backup?\n\n${f.name}${d.savedAt?'\nSaved '+tm(d.savedAt):''}\n${n} bill${n===1?'':'s'}, ${d.savings?.goals?.length||0} savings goals\n\nThis replaces your current bills, income, savings and investment setup${ghOn()?' on every synced device':''}.`))return;
+  apply(d);put();render(1);toast('Backup restored')};
 function fileB(){try{const d=JSON.parse(localStorage.getItem(K)||'null');if(valid(d))apply(d)}catch{}
   S.ready=true;getH().then(async h=>{if(h){fh=h;if(await perm(h,0))await useHandle(h,0)}status()});status();
   return{bill:put,del:put,month:put,prof:put}}
@@ -244,13 +262,42 @@ async function ghGet(file){const r=await ghFetch('/contents/'+file);
   return{sha:j.sha,data:txt.trim()?JSON.parse(txt):null}}
 function ghPut(d,sha,keep){const body=JSON.stringify({message:`Saved from ${devName()} · ${tm(d.savedAt)}`,content:b64e(JSON.stringify(d,null,1)),...(sha?{sha}:{})});
   return ghFetch('/contents/'+GF,{method:'PUT',body,keepalive:!!keep&&body.length<60000})}
-function ghTake(cur){apply(cur.data);ghSetSha(cur.sha);ghMark(0);lastSaved=cur.data.savedAt||'';try{localStorage.setItem(K,JSON.stringify(cur.data))}catch{}render(1)}
+/* The last version this device and GitHub agreed on. With it, changes from two devices can be combined instead of one replacing the other. */
+const BK='bi-base';
+const ghSetBase=(sha,txt)=>{try{sha?localStorage.setItem(BK,JSON.stringify({sha,txt})):localStorage.removeItem(BK)}catch{localStorage.removeItem(BK)}};
+const ghBase=()=>{try{const b=JSON.parse(localStorage.getItem(BK)||'null');return b&&b.sha===ghSha?JSON.parse(b.txt):null}catch{return null}};
+const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const canon=v=>Array.isArray(v)?'['+v.map(canon).join()+']':isObj(v)?'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+canon(v[k])).join()+'}':JSON.stringify(v)??'';
+const same=(a,b)=>canon(a)===canon(b);
+/* b: last shared version, m: this device, t: the other device. Clash gets every spot both changed differently; takeT says whose to use there. */
+function merge3(b,m,t,path,clash,takeT){if(same(m,t)||same(m,b))return t;if(same(t,b))return m;
+  if(isObj(m)&&isObj(t)){const B=isObj(b)?b:{},o={};for(const k of new Set([...Object.keys(t),...Object.keys(m)])){const v=merge3(B[k],m[k],t[k],[...path,k],clash,takeT);if(v!==undefined)o[k]=v}return o}
+  if(Array.isArray(m)&&Array.isArray(t)){const B=Array.isArray(b)?b:[],k=['id','from'].find(k=>[...B,...m,...t].every(x=>isObj(x)&&x[k]!=null));
+    if(k){const at=(L,i)=>L.find(x=>x[k]===i),ids=[...new Set([...t,...m].map(x=>x[k]))];return ids.map(i=>merge3(at(B,i),at(m,i),at(t,i),[...path,i],clash,takeT)).filter(x=>x!==undefined)}}
+  clash.push(path);return takeT?t:m}
+function clashName(p,m,t){const bill=id=>(m.bills[id]||t.bills?.[id])?.name||'a bill',by=(L,id)=>(L||[]).find(x=>x.id===id);
+  if(p[0]==='bills')return bill(p[1]);
+  if(p[0]==='months')return (p[2]==='items'?bill(p[3]):p[2]==='memo'?'Month memo':'Extra income')+' in '+mName(p[1]);
+  if(p[0]==='prof')return p[1]==='jobs'?(by(m.prof?.jobs,p[2])||by(t.prof?.jobs,p[2]))?.name||'a job':'How monthly income is counted';
+  if(p[0]==='savings'){const g=p[1]==='goals'?by(m.savings?.goals,p[2])||by(t.savings?.goals,p[2]):null;return g?.name||'a savings entry'}
+  return p[0]==='kinv'?'Kids allocation':'Investments setup'}
+/* Returns false if you chose the other device's whole version, which only happens when there's no shared version to compare with. */
+function ghMerge(cur){const base=ghBase(),mine=pack(),theirs=cur.data;if(!base)return !ghConflict(cur);
+  const strip=d=>{const{savedAt,...r}=d;return r},go=(c,x)=>merge3(strip(base),strip(mine),strip(theirs),[],c,x),clash=[];let d=go(clash,false);
+  if(clash.length){const L=[...new Set(clash.map(p=>clashName(p,mine,theirs)))];
+    if(confirm(`You changed the same thing on two devices:\n\n${L.slice(0,8).map(x=>'• '+x).join('\n')}${L.length>8?`\n• and ${L.length-8} more`:''}\n\nOK: use the other device’s version of ${L.length>1?'these':'this'} (saved ${tm(theirs.savedAt)}).\nCancel: use this device’s version.\n\nAll your other changes from both devices are kept.`))d=go([],true)}
+  const G=d.savings?.goals;if(G)(d.savings.tx||[]).forEach(x=>{if(!G.some(g=>g.id===x.goal)){const g=[mine,theirs,base].map(v=>v.savings?.goals?.find(g=>g.id===x.goal)).find(Boolean);if(g)G.push(g)}});  // a deposit logged to a goal deleted elsewhere brings the goal back
+  const extra=!same(d,strip(theirs));d=clone({...d,savedAt:extra?new Date().toISOString():theirs.savedAt});
+  if(!extra){ghTake({...cur,data:d});return false}
+  clearTimeout(saveT);apply(d);ghSetSha(cur.sha);ghSetBase(cur.sha,JSON.stringify(theirs));ghMark(1);try{localStorage.setItem(K,JSON.stringify(d))}catch{}
+  render();toast('Combined with changes from your other device');return true}
+function ghTake(cur){apply(cur.data);ghSetSha(cur.sha);ghSetBase(cur.sha,JSON.stringify(cur.data));ghMark(0);lastSaved=cur.data.savedAt||'';try{localStorage.setItem(K,JSON.stringify(cur.data))}catch{}render(1)}
 function ghConflict(cur){const other=confirm(`Your data was also changed on another device (saved ${tm(cur.data.savedAt)}).\n\nOK: load that version. The changes made here since then are dropped.\nCancel: keep this device’s version. It replaces the other device’s changes.`);
   if(other){ghTake(cur);toast('Loaded the newer version from GitHub')}return other}
-async function ghSave(keep){if(!ghDirty)return true;ghBusy=true;status();const d=pack();S.savedAt=d.savedAt;
+async function ghSave(keep){if(!ghDirty)return true;ghBusy=true;status();let d=pack(),sent=JSON.stringify(d);S.savedAt=d.savedAt;
   try{let r=await ghPut(d,ghSha,keep);
-    if(r.status===409||r.status===422){const cur=await ghGet(GF);if(cur.data&&ghConflict(cur))return false;r=await ghPut(d,cur.sha)}
-    if(!r.ok)throw ghFail(r);const j=await r.json();ghSetSha(j.content.sha);if(S.savedAt===d.savedAt)ghMark(0);lastSaved=d.savedAt;ghErr='';return true}
+    if(r.status===409||r.status===422){const cur=await ghGet(GF);if(cur.data&&!ghMerge(cur)){ghErr='';return true}d=pack();S.savedAt=d.savedAt;sent=JSON.stringify(d);r=await ghPut(d,cur.sha)}
+    if(!r.ok)throw ghFail(r);const j=await r.json();ghSetSha(j.content.sha);ghSetBase(j.content.sha,sent);if(S.savedAt===d.savedAt)ghMark(0);lastSaved=d.savedAt;ghErr='';return true}
   catch(e){ghErr=e.message+' Your changes are safe in this browser; click Save to try again.';toast(e.message);return false}
   finally{ghBusy=false;status()}}
 function ghSoon(){clearTimeout(ghT);status();ghT=setTimeout(()=>ghFlush(),1200)}
@@ -259,14 +306,16 @@ async function ghLoad(first){if(!ghOn()||ghBusy||ghLoading)return;if(!first&&(Da
   try{const cur=await ghGet(GF);ghErr='';
     if(!cur.data){if(all().length){ghMark(1);after=ghFlush}}                   // empty repo: upload what's here
     else if(cur.sha===ghSha){if(ghDirty)after=ghFlush}                         // nothing new on GitHub
-    else if(ghDirty&&ghSha){if(!ghConflict(cur)){ghSetSha(cur.sha);after=ghFlush}}  // changed in both places
+    else if(ghDirty&&ghSha){if(ghMerge(cur)){ghSetSha(cur.sha);after=ghFlush}}  // changed in both places
     else{ghTake(cur);if(!first)toast('Loaded changes from your other device')}}
   catch(e){ghErr=e.message+' Showing the copy saved in this browser.'}
   finally{ghLoading=false;S.ready=true;status();render()}
   if(after)after()}
-async function ghSch(ask){if(!ghOn())return;try{const r=await ghGet(GS);SCH=r.data&&Array.isArray(r.data.accounts)?r.data:null;render();
-  if(ask)toast(SCH?'Schwab data loaded':`No Schwab data in ${gh.repo} yet. Run Update Schwab.bat on your PC.`)}catch(e){if(ask)toast(e.message)}}
-function ghB(){try{const d=JSON.parse(localStorage.getItem(K)||'null');if(valid(d)){apply(d);lastSaved=d.savedAt||''}}catch{}
+const SK='bi-sch';let schState='';  // '': nothing asked yet, 'load', 'ok', or the reason the last load failed
+async function ghSch(ask){if(!ghOn())return;if(!SCH){try{const c=JSON.parse(localStorage.getItem(SK)||'null');if(c&&Array.isArray(c.accounts))SCH=c}catch{}}if(schState!=='ok')schState='load';
+  try{const r=await ghGet(GS);SCH=r.data&&Array.isArray(r.data.accounts)?r.data:null;schState='ok';try{SCH?localStorage.setItem(SK,JSON.stringify(SCH)):localStorage.removeItem(SK)}catch{}render();
+  if(ask)toast(SCH?'Schwab data loaded':`No Schwab data in ${gh.repo} yet. Run Update Schwab.bat on your PC.`)}catch(e){schState=e.message;render();if(ask)toast(e.message)}}
+function ghB(){try{const d=JSON.parse(localStorage.getItem(K)||'null');if(valid(d)){apply(d);lastSaved=d.savedAt||'';if(ghSha&&!ghDirty&&!ghBase())ghSetBase(ghSha,JSON.stringify(d))}}catch{}
   if(all().length)S.ready=true;status();ghLoad(1);ghSch(0);return{bill:put,del:put,month:put,prof:put}}
 document.addEventListener('visibilitychange',()=>{if(!ghOn())return;if(document.hidden)ghFlush(1);else{ghLoad(0);ghSch(0)}});
 addEventListener('focus',()=>ghLoad(0));
@@ -281,7 +330,7 @@ $('#s-gh').onclick=()=>{const on=ghOn();ghf.innerHTML=`<h2 style="margin:0;font-
   <div class="acts"><span>${on?'<button type="button" class="dang" data-ghoff>Turn Off on This Device</button>':''}</span><span style="display:flex;gap:8px"><button class="pri" type="submit">${on?'Save':'Connect'}</button><button type="button" data-ghcancel>Cancel</button></span></div>`;ghdlg.showModal()};
 ghf.addEventListener('click',e=>{if(e.target.matches('[data-ghcancel]'))ghdlg.close();
   else if(e.target.matches('[data-ghoff]')){if(ghDirty&&!confirm('Some changes haven’t reached GitHub yet. Turn off anyway? They stay in this browser.'))return;
-    gh=null;localStorage.removeItem(GK);ghSetSha(null);ghMark(0);ghErr='';SCH=null;ghdlg.close();status();render();toast('GitHub Sync is off on this device. Your data stays on GitHub.')}});
+    gh=null;localStorage.removeItem(GK);ghSetSha(null);ghSetBase(null);ghMark(0);ghErr='';SCH=null;schState='';localStorage.removeItem(SK);ghdlg.close();status();render();toast('GitHub Sync is off on this device. Your data stays on GitHub.')}});
 ghf.addEventListener('submit',async e=>{e.preventDefault();const repo=$('#gh-repo').value.trim().replace(/^https?:\/\/github\.com\//i,'').replace(/(\.git)?\/?$/,''),tok=$('#gh-tok').value.trim()||gh?.token;
   if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){toast('Enter the repo as owner/name, such as tantacl/bills-data');return}if(!tok)return;
   const prev=gh,changed=!prev||prev.repo!==repo;gh={repo,token:tok};let cur;
@@ -289,6 +338,11 @@ ghf.addEventListener('submit',async e=>{e.preventDefault();const repo=$('#gh-rep
   localStorage.setItem(GK,JSON.stringify(gh));ghdlg.close();ghErr='';fh=null;fileOK=false;S.ready=true;
   if(changed){ghSetSha(null);if(cur.data){ghTake(cur);toast('Loaded your data from GitHub')}else{ghMark(1);await ghFlush();toast('Uploaded this browser’s data to GitHub')}}
   else toast('GitHub Sync saved');ghSch(0);status();render()});
+
+/* The app can stay open for days: when a new month starts, move to it (unless you're looking at some other month). */
+function rollMonth(){const m=monthNow();if(m===curM)return;if(P===curM)P=m;curM=m;curY=+m.slice(0,4);
+  const a=document.activeElement;render(editing()&&a.value===a.defaultValue&&!document.querySelector('form.job[data-dirty]'))}  // a cursor left in a box shouldn't hold it back; half-typed text should
+setInterval(rollMonth,30000);addEventListener('focus',rollMonth);document.addEventListener('visibilitychange',()=>{if(!document.hidden)rollMonth()});
 
 /* ---------- views ---------- */
 const editing=()=>document.activeElement?.matches?.('main input:not([type=checkbox]):not([type=radio]),main textarea');
@@ -349,7 +403,7 @@ function remCard(){const L=remDue();if(!L.length)return '';remSeen(L);
 function topCards(){const p=pdCard(),r=remCard();return pastDue().some(x=>x.man)?p+r:r+p}
 function vBills(){const ms=[P,addM(P,1)],ys=[...new Set(ms.map(m=>m.slice(0,4)))],rows=tops().filter(b=>ms.some(m=>active(b,m)));
   return `<div class="bar"><div class="per"><button data-per="-1" aria-label="Previous month">‹</button><h2>${ys.length>1?mName(P):MN[+P.slice(5)-1]} – ${mName(ms[1])}</h2><button data-per="1" aria-label="Next month">›</button>${P!==curM?'<button data-per="0">This Month</button>':''}</div>
-  <div class="per"><button class="sm ghost" data-showcase aria-pressed="${showcase}" title="Hide all dollar amounts so you can show the app to others">${showcase?'Showcase Mode: On':'Showcase Mode'}</button><label>Order <select id="sort"><option value="mine">My order</option><option value="due">Due date</option><option value="amt">Amount</option></select></label><button class="pri" data-new>+ Add Bill</button></div></div>
+  <div class="per"><label>Order <select id="sort"><option value="mine">My order</option><option value="due">Due date</option><option value="amt">Amount</option></select></label><button class="pri" data-new>+ Add Bill</button></div></div>
   ${topCards()}<div class="strip">${ms.map(monthCard).join('')}<div class="card yr yrs">${ys.map((y,i)=>`<h3 ${i?'style="margin-top:22px"':''}>${y} net income</h3><div class="big">${fmt(yearIncome(y))}</div><div class="lab">from paychecks${S.prof.jobs.length?'':' — add your jobs on the Income tab'}</div>
   ${+y<=curY?dBlock(yd(y,curM),'YTD differential'):''}${dBlock(yd(y,'9999-12'),y+' projected differential')}`).join('')}
   <div class="tip" style="margin-bottom:10px">Differentials count only months you track bills in. Projections use what you’ve recorded for past months and usual amounts for the rest.</div>
@@ -377,7 +431,7 @@ function vInc(){const J=S.prof.jobs,nm=addM(curM,1),ys=[curY,curY+1];
   <div class="scroll card" style="margin:14px 0"><table><thead><tr><th>Job</th><th>Schedule</th><th style="text-align:right">Per check</th><th style="text-align:right">Average month</th><th style="text-align:right">${MN[+curM.slice(5)-1]} paychecks</th><th style="text-align:right">${MN[+nm.slice(5)-1]} paychecks</th>${ys.map(y=>`<th style="text-align:right">${y} net</th>`).join('')}</tr></thead><tbody>
   ${J.map(j=>`<tr><td>${esc(j.name)}</td><td>${j.sched==='semi'?'Twice monthly':'Bi-weekly'}</td><td class="num" style="text-align:right">${fmt(rateAt(j.rates,curM,'net'))}</td><td class="num" style="text-align:right">${fmt(jobMonth(j,curM,'avg'))}</td><td class="num" style="text-align:right">${fmt(jobMonth(j,curM,'act'))}</td><td class="num" style="text-align:right">${fmt(jobMonth(j,nm,'act'))}</td>${ys.map(y=>`<td class="num" style="text-align:right">${fmt(jobYear(j,y))}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="8" class="empty">No jobs yet.</td></tr>'}
   </tbody><tfoot><tr><td colspan="3">Total net</td><td class="num" style="text-align:right">${fmt(J.reduce((s,j)=>s+jobMonth(j,curM,'avg'),0))}</td><td class="num" style="text-align:right">${fmt(J.reduce((s,j)=>s+jobMonth(j,curM,'act'),0))}</td><td class="num" style="text-align:right">${fmt(J.reduce((s,j)=>s+jobMonth(j,nm,'act'),0))}</td>${ys.map(y=>`<td class="num" style="text-align:right">${fmt(yearIncome(y))}</td>`).join('')}</tr></tfoot></table></div>
-  <div class="jobs">${J.map(j=>{const pd=[curM,nm].map(m=>paydays(j,m).map(t=>{const d=new Date(t);return MN[d.getUTCMonth()]+' '+d.getUTCDate()}).join(', ')).join(' · ');
+  <div class="jobs">${J.map(j=>{const pd=[curM,nm].filter(m=>jobOn(j,m)).map(m=>paydays(j,m).map(t=>{const d=new Date(t);return MN[d.getUTCMonth()]+' '+d.getUTCDate()}).join(', ')).join(' · ');
   return `<form class="card job" data-job="${esc(j.id)}" data-s="${j.sched==='semi'?'semi':'bi'}"><div class="f"><label>Job name</label><input name="name" value="${esc(j.name)}" required></div>
   <div class="two"><div class="f"><label>Pay schedule</label><select name="sched"><option value="bi" ${j.sched!=='semi'?'selected':''}>Bi-weekly</option><option value="semi" ${j.sched==='semi'?'selected':''}>Twice monthly</option></select></div>
   <div class="f"><label>Net per paycheck</label><input name="net" inputmode="decimal" value="${rateAt(j.rates,curM,'net')}" required></div></div>
@@ -386,8 +440,9 @@ function vInc(){const J=S.prof.jobs,nm=addM(curM,1),ys=[curY,curY+1];
   <div class="two se"><div class="f"><label>First payday</label><input name="d1" type="number" min="1" max="31" value="${+j.d1||15}"></div><div class="f"><label>Second (31 = last day)</label><input name="d2" type="number" min="1" max="31" value="${+j.d2||31}"></div></div>
   <div class="two"><div class="f"><label>Yearly bonus, net</label><input name="bonus" inputmode="decimal" value="${+j.bonus||''}" placeholder="$0"></div>
   <div class="f"><label>Bonus paid in</label><select name="bm"><option value="0">Spread evenly</option>${MN.map((n,i)=>`<option value="${i+1}" ${+j.bonusMonth===i+1?'selected':''}>${n}</option>`).join('')}</select></div></div>
-  <p class="st" style="margin:0">Paydays: ${pd||'set a payday'}</p>
-  <div class="acts"><span style="display:flex;gap:10px;align-items:center"><button class="pri" type="submit" disabled>Saved</button><span class="dirty" hidden>Unsaved changes</span></span><button type="button" class="sm dang" data-deljob="${esc(j.id)}">Remove Job</button></div></form>`}).join('')}</div>`}
+  <div class="two"><div class="f"><label>First month (blank = always)</label><input type="month" name="start" value="${esc(j.start||'')}"></div><div class="f"><label>Last month (blank = ongoing)</label><input type="month" name="end" value="${esc(j.end||'')}"></div></div>
+  <p class="st" style="margin:0">${j.end&&j.end<curM?'Ended '+mName(j.end):'Paydays: '+(pd||'set a payday')}</p>
+  <div class="acts"><span style="display:flex;gap:10px;align-items:center"><button class="pri" type="submit" disabled>Saved</button><span class="dirty" hidden>Unsaved changes</span></span><span style="display:flex;gap:8px;flex-wrap:wrap">${j.end?'':`<button type="button" class="sm" data-endjob title="Keeps its pay in past months and stops counting it after this month">End Job</button>`}<button type="button" class="sm dang" data-deljob="${esc(j.id)}">Delete Job and History</button></span></div></form>`}).join('')}</div>`}
 
 /* ---------- savings ---------- */
 function SV(){return S.sav||(S.sav={goals:[],tx:[]})}
@@ -422,10 +477,17 @@ function gCard(g){const {sv,tg,plan,eta}=gPlan(g),pc=tg?Math.max(0,Math.min(100,
   ${acs.length?`<p class="st">Kept in: ${acs.map(([k,v])=>`${esc(k)} <b class="num">${fmt(v)}</b>`).join(' · ')}</p>`:''}${heldLine(new Set([g.id]))}${g.note?`<div class="note">${esc(g.note)}</div>`:''}
   ${K.length?`<div class="kids">${K.map(k=>{const p=gPlan(k),kp=p.tg?Math.max(0,Math.min(100,p.sv/p.tg*100)):0;return `<div class="kid"><div class="kh"><span>${esc(k.name)}</span><span class="num">${fmt(p.sv)}${p.tg?' of '+fmt(p.tg):''}</span><button class="sm" data-gedit="${esc(k.id)}">Edit</button></div>${p.tg?`<div class="trk inc mini"><i style="width:${kp}%"></i></div>`:''}${heldLine(new Set(gIds(k)))}${k.note?`<div class="note">${esc(k.note)}</div>`:''}</div>`}).join('')}</div>`:''}
   <div class="gacts"><button class="sm" data-dep="${esc(g.id)}">Log a Deposit</button></div>
-  ${tx.length?`<details class="act"><summary>Activity (${tx.length})</summary><table>${tx.map(x=>`<tr><td class="num">${esc(dShow(x.date))}</td><td>${K.length&&x.goal!==g.id?esc(name(x.goal))+(x.note?' · ':''):''}${esc(x.note||'')}${x.qty?`<div class="tip">${(+Math.abs(x.qty).toFixed(3)).toLocaleString('en-US')} shares · ${fmt(Math.abs(x.amt))} ${x.amt<0?'taken out':'put in'}</div>`:''}</td><td>${esc(x.acct||'')}</td><td class="num ${x.amt<0?'neg':''}" style="text-align:right">${fmt(txVal(x))}</td><td style="text-align:right"><button class="sm" data-tdel="${esc(x.id)}" aria-label="Delete this entry">✕</button></td></tr>`).join('')}</table></details>`:''}</div>`}
+  ${tx.length?`<details class="act"><summary>Activity (${tx.length})</summary><table>${tx.map(x=>`<tr><td class="num">${esc(dShow(x.date))}</td><td>${K.length&&x.goal!==g.id?esc(name(x.goal))+(x.note?' · ':''):''}${esc(x.note||'')}${x.qty?`<div class="tip">${fmtQ(Math.abs(x.qty))} shares · ${fmt(Math.abs(x.amt))} ${x.amt<0?'taken out':'put in'}</div>`:''}</td><td>${esc(x.acct||'')}</td><td class="num ${x.amt<0?'neg':''}" style="text-align:right">${fmt(txVal(x))}</td><td style="text-align:right"><button class="sm" data-tdel="${esc(x.id)}" aria-label="Delete this entry">✕</button></td></tr>`).join('')}</table></details>`:''}</div>`}
+/* Savings entries kept in a holding can outgrow it, for example after you sell shares that a goal still counts. */
+function overHeld(){if(!SCH)return[];const pf=PF;PF='me';const H=holdings();PF=pf;const T={};
+  SV().tx.forEach(x=>{const k=(x.acct||'').trim().toLowerCase();if(k){const o=T[k]||(T[k]={name:x.acct.trim(),qty:0,val:0,ids:new Set()});o.qty+=+x.qty||0;o.val+=txVal(x);o.ids.add(x.goal)}});
+  return Object.entries(T).map(([k,o])=>({...o,h:H.find(h=>earKey(h).toLowerCase()===k)})).filter(o=>o.h?(o.h.qty!=null&&o.qty>o.h.qty+.001)||o.val>o.h.value*1.01+1:o.qty>.001)}
+function overCard(){const L=overHeld();if(!L.length)return '';const G=SV().goals;
+  return `<section class="card pd" aria-label="Savings that don’t match your holdings"><h3>Savings count more than you hold</h3><p class="tip" style="margin:0 0 8px">If you sold some, delete the entry under the goal’s Activity or log a withdrawal, so your totals are right. If you just bought some, this clears after the next Schwab update.</p>${L.map(o=>{const q=o.qty>.001&&(!o.h||o.qty>(o.h.qty||0)+.001);
+    return `<div class="pdr" style="cursor:default"><span class="w"><span class="nm">${esc(o.name)}</span><span class="tip">${esc([...o.ids].map(id=>G.find(g=>g.id===id)?.name).filter(Boolean).join(', '))}</span></span><span style="text-align:right">${q?`Goals count <b class="num">${fmtQ(o.qty)}</b> shares; you hold <b class="num">${fmtQ(o.h?.qty||0)}</b>`:`Goals count <b class="num">${fmt(o.val)}</b>; you hold <b class="num">${fmt(o.h.value)}</b>`}</span></div>`}).join('')}</section>`}
 function vSav(){const G=gTops(),tot=G.reduce((s,g)=>s+gSaved(g),0),tt=G.reduce((s,g)=>s+gTarget(g),0),mon=SV().tx.filter(x=>!x.start&&x.date.slice(0,7)===curM).reduce((s,x)=>s+(+x.amt||0),0);
   return `<div class="bar"><p class="lab" style="margin:0">Money set aside for each goal. Log a deposit whenever you move money into savings.</p><div class="per"><button data-dep="">Log a Deposit</button><button class="pri" data-gnew>+ Add Goal</button></div></div>
-  <div class="strip"><div class="card"><h3>Total saved</h3><div class="big">${fmt(tot)}</div><div class="lab">across ${G.length} goal${G.length===1?'':'s'}</div></div>
+  ${overCard()}<div class="strip"><div class="card"><h3>Total saved</h3><div class="big">${fmt(tot)}</div><div class="lab">across ${G.length} goal${G.length===1?'':'s'}</div></div>
   <div class="card"><h3>All targets</h3><div class="big" style="color:#fff">${fmt(tt)}</div><div class="lab">${tt?Math.round(tot/tt*100)+'% of the way there':'set a target on each goal'}</div></div>
   <div class="card yr"><h3>Saved in ${mName(curM,1)}</h3><div class="big ${mon<0?'neg':''}">${fmt(mon)}</div><div class="lab">deposits minus withdrawals</div></div></div>
   <datalist id="accts">${acctList().map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
@@ -441,8 +503,8 @@ function openGoal(id){gId=id;gArm=false;const g=id?SV().goals.find(x=>x.id===id)
   <div class="f"><label for="g-note">Note</label><textarea id="g-note" placeholder="What it’s for">${esc(g.note||'')}</textarea></div>
   <div class="acts"><span>${id?'<button type="button" class="dang" data-gdel>Delete Goal</button>':''}</span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-gcancel>Cancel</button></span></div>`;gdlg.showModal()}
 gf.addEventListener('submit',e=>{e.preventDefault();const name=$('#g-name').value.trim();if(!name)return;const v=SV();let g=gId&&v.goals.find(x=>x.id===gId);
-  if(!g){g={id:'g'+uid(),order:Math.max(0,...v.goals.map(x=>x.order||0))+1};v.goals.push(g);const st=num($('#g-start').value);if(st)v.tx.push({id:'t'+uid(),goal:g.id,date:today(),amt:st,acct:$('#g-acct').value.trim(),note:'Starting balance',start:true})}
-  Object.assign(g,{name,target:num($('#g-tgt').value)||0,due:$('#g-due').value||'',note:$('#g-note').value.trim()});if($('#g-par'))g.parent=$('#g-par').value||null;
+  if(!g){g={id:'g'+uid(),order:Math.max(0,...v.goals.map(x=>x.order||0))+1};v.goals.push(g);const st=cents(num($('#g-start')?.value));if(st)v.tx.push({id:'t'+uid(),goal:g.id,date:today(),amt:st,acct:$('#g-acct').value.trim(),note:'Starting balance',start:true})}
+  Object.assign(g,{name,target:cents(num($('#g-tgt').value))||0,due:$('#g-due').value||'',note:$('#g-note').value.trim()});if($('#g-par'))g.parent=$('#g-par').value||null;
   put();gdlg.close();render();toast('Saved '+name)});
 gf.addEventListener('click',e=>{const t=e.target;if(t.matches('[data-gcancel]'))gdlg.close();
   if(t.matches('[data-gdel]')){if(!gArm){gArm=true;t.textContent='Click Again to Delete the Goal and Its Activity';return}const v=SV();v.goals.forEach(x=>{if(x.parent===gId)x.parent=null});v.goals=v.goals.filter(x=>x.id!==gId);v.tx=v.tx.filter(x=>x.goal!==gId);put();gdlg.close();render();toast('Goal deleted')}});
@@ -475,9 +537,11 @@ const move$=(d,total)=>Math.abs(d)<Math.max(1,total*0.0025)?'<span class="ok">On
 function aBar(cur,tgt,mx){return `<div class="ab"><i style="width:${Math.min(100,cur/mx*100)}%"></i><b style="left:${Math.min(100,tgt/mx*100)}%" title="Target"></b></div>`}
 function chipsFor(h,sm){const R=mapOf(h).filter(r=>sm.has(r.sub)&&+r.pct);const used=R.reduce((s,r)=>s+(+r.pct||0),0);
   return R.map(r=>{const{c,s}=sm.get(r.sub);return `<span class="chip${s.stk?' stk':''}">${+r.pct}% ${esc(c.name)}${c.subs.length>1?' · '+esc(s.name):''}</span>`}).join('')+(used<100?`<span class="chip un">${R.length?Math.round((100-used)*10)/10+'% ':''}Not assigned</span>`:'')}
-function schStatus(){if(!SCH)return ghOn()?`No Schwab data in your GitHub data repo yet.`:schH?'Schwab data file is linked but needs your OK — click Reload Schwab Data.':'Schwab data isn’t linked yet.';
+const schFail=()=>ghOn()&&schState&&schState!=='ok'&&schState!=='load';
+function schStatus(){if(!SCH&&ghOn()&&schState!=='ok')return schFail()?`<b class="neg">Couldn’t load your Schwab data.</b> ${esc(schState)}`:'Loading your Schwab data…';
+  if(!SCH)return ghOn()?`No Schwab data in your GitHub data repo yet.`:schH?'Schwab data file is linked but needs your OK — click Reload Schwab Data.':'Schwab data isn’t linked yet.';
   const n=pfAccts().length,age=(Date.now()-new Date(SCH.fetchedAt))/864e5;
-  return `Schwab data from <b>${esc(tm(SCH.fetchedAt))}</b> · ${n} account${n===1?'':'s'}${SCH.needsLogin?' · <b class="neg">Schwab sign-in expired — run Update Schwab.bat</b>':age>2?' · run Update Schwab.bat for fresh numbers':''}`}
+  return (schFail()?`<b class="neg">Couldn’t check for new Schwab data.</b> ${esc(schState)} Showing the last numbers loaded.<br>`:'')+`Schwab data from <b>${esc(tm(SCH.fetchedAt))}</b> · ${n} account${n===1?'':'s'}${SCH.needsLogin?' · <b class="neg">Schwab sign-in expired — run Update Schwab.bat</b>':age>2?' · run Update Schwab.bat for fresh numbers':''}`}
 function vChart(){const ids=pfAccts().map(a=>a.id);const P=(SCH?.snapshots||[]).filter(s=>s.accounts).map(s=>({date:s.date,value:ids.reduce((t,id)=>t+(+s.accounts[id]||0),0)})).filter(s=>s.value>0);if(P.length<2)return '';const W=Math.max(300,app.clientWidth-44),H=190,pl=8,pr=8,pt=26,pb=24;
   const t0=dUTC(P[0].date),t1=dUTC(P.at(-1).date)||t0+1,vs=P.map(s=>+s.value),lo=Math.min(...vs),hi=Math.max(...vs),pad2=(hi-lo)*.1||hi*.02||1,y0=lo-pad2,y1=hi+pad2;
   const X=d=>pl+(dUTC(d)-t0)/Math.max(1,t1-t0)*(W-pl-pr),Y=v=>pt+(1-(v-y0)/(y1-y0))*(H-pt-pb),pts=P.map(s=>X(s.date).toFixed(1)+','+Y(+s.value).toFixed(1)).join(' ');
@@ -494,11 +558,12 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
       return `<tr class="kid${s.stk?' stk':''}"><td>${invEdit?`<input class="nmi" data-sname="${esc(c.id)}|${esc(s.id)}" value="${esc(s.name)}" aria-label="Subcategory name"> <button class="sm dang" data-sdel="${esc(c.id)}|${esc(s.id)}">Remove</button>`:esc(s.name)}${s.stk?'<div class="tip">counted as extra cash, not actual cash</div>':''}</td>
       <td class="m"><input class="pct" data-spct="${esc(c.id)}|${esc(s.id)}" inputmode="decimal" value="${+s.pct||0}" aria-label="${esc(s.name)} percent of ${esc(c.name)}">%<div class="tip">= ${pctS(ep)} of total</div></td><td class="m num">${fmt(st)}</td><td class="m num">${fmt(sc)}</td><td class="m num">${total?pctS(sc/total*100):'—'}</td><td class="m">${!total?'':s.stk&&!+s.pct?'<span class="tip">Counts as cash</span>':move$(st-sc,total)}</td><td></td></tr>`}).join('');
     return h}).join('');
+  const OV=new Set(PF==='me'?overHeld().filter(o=>o.h).map(o=>o.h.key):[]);
   const rowsH=H.map(h=>`<tr><td><span class="nm">${h.key==='$CASH'?'Schwab cash':h.src==='manual'?esc(h.name):esc(h.key)}</span>${h.src==='manual'?' <span class="chip">added by hand</span>':''}<div class="tip">${h.src==='manual'?esc(h.m.note||''):esc(h.name||(h.stock?'Individual stock':''))}</div></td>
-    <td class="m num">${h.qty!=null?(+h.qty.toFixed(3)).toLocaleString('en-US'):''}</td><td class="m num">${fmt(h.value)}${h.ear?`<div class="tip">${fmt(h.ear)} held for savings goals</div>`:''}</td>
+    <td class="m num">${h.qty!=null?fmtQ(h.qty):''}</td><td class="m num">${fmt(h.value)}${h.ear?`<div class="tip">${fmt(h.ear)} held for savings goals</div>`:''}${OV.has(h.key)?'<div class="tip neg">Goals count more than you hold</div>':''}</td>
     <td class="m num ${h.cost>0&&h.value<h.cost?'neg':''}">${h.cost>0?fmt(h.value-h.cost)+`<div class="tip">${pctS((h.value-h.cost)/h.cost*100)}</div>`:''}</td><td>${h.alloc>0?chipsFor(h,sm):'<span class="tip">All held for savings goals</span>'}</td><td><button class="sm" data-hedit="${esc(h.key)}">Edit</button></td></tr>`).join('');
   return `<div class="bar"><p class="lab" style="margin:0">${schStatus()}</p><div class="per">${devName()==='computer'?'<button class="pri" data-schrun title="Runs Update Schwab.bat on this PC">Update From Schwab</button>':''}<button data-accts>Schwab Accounts</button>${ghOn()?'<button data-schload>Reload Schwab Data</button>':`${schH?'<button data-schload>Reload Schwab Data</button>':''}<button data-schlink>${schH?'Change Schwab File':'Link Schwab File'}</button>`}${PF==='me'?'<button data-hnew>+Add Outside Account</button>':''}</div></div>
-  ${SCH||PF==='kids'?'':`<div class="card" style="margin-bottom:14px"><h3>Connect your Schwab account</h3><ol class="steps">
+  ${SCH||PF==='kids'||(ghOn()&&schState!=='ok')?'':`<div class="card" style="margin-bottom:14px"><h3>Connect your Schwab account</h3><ol class="steps">
    <li>Wait until your app on developer.schwab.com shows <b>Ready For Use</b> (not “Approved – Pending”). Copy its App Key and Secret.</li>
    <li>Double-click <b>Update Schwab.bat</b> in your Bills App folder. The first run installs what it needs, asks for the App Key and Secret, then opens Schwab’s sign-in page. After you approve, Chrome may warn that 127.0.0.1 isn’t private: that’s the script’s own page, so click Advanced, then Proceed.</li>
    <li>${ghOn()?`The script uploads <b>schwab-data.json</b> to your private GitHub data repo. Back here, on your PC or phone, click <b>Reload Schwab Data</b>.`:`Back here, click <b>Link Schwab File</b> and choose <b>schwab-data.json</b> in the same folder.`} Run Update Schwab.bat whenever you want fresh numbers; Schwab asks you to sign in again about once a week.</li></ol>
@@ -508,7 +573,7 @@ function vInv(){const I=INV(),{H,cur,total,un,sm}=allocation(),ear=H.reduce((s,h
   ${PF==='kids'?`<div class="card yr"><h3>${kidSel==='all'||pfAccts().length!==1?'Accounts':'Account'}</h3><div class="lab">${pfAccts().map(a=>`${esc(kidName(a))} · <b>${esc(a.id)}</b> · ${fmt(a.value)}`).join('<br>')||'No accounts yet'}</div></div></div>`:`<div class="card yr"><h3>Held for savings goals</h3><div class="big" style="color:#fff">${fmt(ear)}</div><div class="lab">left out of the allocation. A holding is matched when a savings deposit is “Kept in” its symbol, such as SGOV.</div></div></div>`}
   <div class="bar" style="margin-top:4px"><h2 style="margin:0;font-weight:300;font-size:28px">Target allocation</h2><div class="per">${PF==='kids'&&!INV().cats.length&&S.inv?.cats?.length?'<button data-ccopy>Copy My Categories</button>':''}${invEdit?'<button data-cadd>+ Add Category</button>':''}<button data-invedit>${invEdit?'Done Editing':'Edit Categories'}</button></div></div>
   ${I.cats.length&&Math.abs(cs-100)>0.05?`<p class="note neg" style="margin:0 0 8px">Category targets add up to ${pctS(cs)}, not 100%.</p>`:''}
-  <div class="scroll"><table class="led inv"><thead><tr><th>Category</th><th class="m">Target</th><th class="m">Target $</th><th class="m">Current $</th><th class="m">Current</th><th class="m">To rebalance</th><th style="width:22%">Current vs target</th></tr></thead>
+  <div class="scroll"><table class="led inv${invEdit?' ed':''}"><thead><tr><th>Category</th><th class="m">Target</th><th class="m">Target $</th><th class="m">Current $</th><th class="m">Current</th><th class="m">To rebalance</th><th style="width:22%">Current vs target</th></tr></thead>
   <tbody>${rowsA||`<tr><td colspan="7" class="empty">No categories yet. Use Edit Categories to add some${PF==='kids'&&S.inv?.cats?.length?', or Copy My Categories to start from yours':''}.</td></tr>`}
   ${un>0.005?`<tr><td><span class="nm neg">Not assigned</span><div class="tip">Holdings, or parts of them, without a category</div></td><td></td><td></td><td class="m num">${fmt(un)}</td><td class="m num">${total?pctS(un/total*100):''}</td><td></td><td></td></tr>`:''}</tbody></table></div>
   <h2 style="margin:26px 0 10px;font-weight:300;font-size:28px">Holdings</h2>
@@ -535,7 +600,7 @@ af.addEventListener('submit',e=>{e.preventDefault();const M={};af.querySelectorA
 const hdlg=$('#hdlg'),hf=$('#hf');let hKey=null,hArm=false;
 function subOpts(sel){return INV().cats.map(c=>`<optgroup label="${esc(c.name)}">${(c.subs||[]).map(s=>`<option value="${esc(s.id)}" ${s.id===sel?'selected':''}>${esc(c.name)}${c.subs.length>1?' · '+esc(s.name):''}</option>`).join('')}</optgroup>`).join('')}
 function splitRow(r){return `<div class="sr"><select class="ss" aria-label="Category">${subOpts(r.sub)}</select><input class="sp" inputmode="decimal" value="${r.pct??''}" aria-label="Percent">%<button type="button" class="sm" data-srm aria-label="Remove this line">✕</button></div>`}
-function splitTotal(){const t=[...hf.querySelectorAll('.sp')].reduce((s,i)=>s+(num(i.value)||0),0);$('#h-tot').innerHTML=`Total ${pctS(t)}${t>100.05?' — <b class="neg">more than 100%</b>':t<99.95?' — the rest stays “Not assigned”':''}`}
+function splitTotal(){const t=[...hf.querySelectorAll('.sp')].reduce((s,i)=>s+pctOf(i),0);$('#h-tot').innerHTML=`Total ${pctS(t)}${t>100.05?' — <b class="neg">more than 100%</b>':t<99.95?' — the rest stays “Not assigned”':''}`}
 function openHold(key){hKey=key;hArm=false;const isNew=key==null,h=isNew?null:holdings().find(x=>x.key===key),man=isNew||h?.src==='manual',m=man&&!isNew?h.m:{name:'',value:'',note:''};
   const R=isNew||!h?[]:mapOf(h);
   hf.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">${isNew?'Add outside account':esc(key==='$CASH'?'Schwab cash':man?m.name:key)}</h2>${!isNew&&!man?`<p class="tip" style="margin:0">${esc(h.name||(h.stock?'Individual stock':''))} · ${fmt(h.value)}</p>`:''}
@@ -549,9 +614,9 @@ hf.addEventListener('click',e=>{const t=e.target;if(t.matches('[data-hcancel]'))
   if(t.matches('[data-sadd2]')){$('#h-rows').insertAdjacentHTML('beforeend',splitRow({sub:'',pct:''}));splitTotal()}
   if(t.matches('[data-srm]')){t.closest('.sr').remove();splitTotal()}
   if(t.matches('[data-hdel]')){if(!hArm){hArm=true;t.textContent='Click Again to Delete';return}const id=hKey.slice(2);INV().manual=INV().manual.filter(x=>x.id!==id);delete INV().maps[hKey];put();hdlg.close();render();toast('Holding deleted')}});
-hf.addEventListener('submit',e=>{e.preventDefault();const rows=[...hf.querySelectorAll('.sr')].map(r=>({sub:r.querySelector('.ss').value,pct:num(r.querySelector('.sp').value)||0})).filter(r=>r.sub&&r.pct>0);
+hf.addEventListener('submit',e=>{e.preventDefault();const rows=[...hf.querySelectorAll('.sr')].map(r=>({sub:r.querySelector('.ss').value,pct:pctOf(r.querySelector('.sp'))})).filter(r=>r.sub&&r.pct>0);
   const tot=rows.reduce((s,r)=>s+r.pct,0);if(tot>100.05){toast('The splits add up to more than 100%');return}
-  let key=hKey;if($('#h-name')){const name=$('#h-name').value.trim();if(!name)return;let m=key&&INV().manual.find(x=>'m:'+x.id===key);if(!m){m={id:uid()};INV().manual.push(m);key='m:'+m.id}Object.assign(m,{name,value:num($('#h-val').value)||0,note:$('#h-note').value.trim()})}
+  let key=hKey;if($('#h-name')){const name=$('#h-name').value.trim();if(!name)return;let m=key&&INV().manual.find(x=>'m:'+x.id===key);if(!m){m={id:uid()};INV().manual.push(m);key='m:'+m.id}Object.assign(m,{name,value:cents(num($('#h-val').value))||0,note:$('#h-note').value.trim()})}
   if(rows.length)INV().maps[key]=rows;else delete INV().maps[key];put();hdlg.close();render();toast('Saved')});
 
 /* Schwab file: linked read-only, re-read on demand */
@@ -561,7 +626,6 @@ async function loadSch(ask){if(ghOn())return ghSch(ask);if(!schH)return;try{cons
 if(!ghOn())idb('readonly',s=>s.get('schwab')).then(h=>{if(h){schH=h;loadSch(false)}}).catch(()=>{});
 document.addEventListener('pointerdown',e=>{if(schH&&!SCH&&!(fh&&!fileOK)&&(location.hash==='#investments'||e.target.closest('a[href="#investments"]'))&&!e.target.closest('[data-schlink],[data-schload]'))loadSch(true)});
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-  if('showcase' in d){showcase=!showcase;localStorage.setItem('bi-showcase',showcase?'1':'0');document.documentElement.classList.toggle('showcase',showcase);render(1);toast(showcase?'Showcase mode on: dollar amounts are hidden':'Showcase mode off');return}
   if('gnew' in d)openGoal(null);else if('dep' in d)openDep(d.dep);else if(d.gedit)openGoal(d.gedit);
   else if(d.tdel){if(d.arm!=='1'){d.arm='1';b.textContent='Delete?';return}SV().tx=SV().tx.filter(x=>x.id!==d.tdel);put();render();toast('Entry deleted')}
   else if('schlink' in d){try{const[h]=await showOpenFilePicker({types:[{description:'Schwab data',accept:{'application/json':['.json']}}]});schH=h;await schSet(h);await loadSch(true)}catch(err){if(err?.name!=='AbortError')toast('Could not open that file')}}
@@ -577,12 +641,17 @@ app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)
   else if(d.sadd){const c=INV().cats.find(x=>x.id===d.sadd);if(c){c.subs.push({id:c.id+'-'+uid(),name:'New subcategory',pct:0});shut.delete('cat-'+c.id);put();render()}}
   else if(d.cdel||d.sdel){if(d.arm!=='1'){d.arm='1';b.textContent='Click Again to Remove';return}
     if(d.cdel)INV().cats=INV().cats.filter(x=>x.id!==d.cdel);else{const[ci,si]=d.sdel.split('|'),c=INV().cats.find(x=>x.id===ci);if(c)c.subs=c.subs.filter(x=>x.id!==si)}put();render()}});
+const pctOf=t=>num(t.value.replace('%',''))||0;
 app.addEventListener('change',e=>{const t=e.target,d=t.dataset;let c;
-  if(d.cpct&&(c=INV().cats.find(x=>x.id===d.cpct)))c.pct=num(t.value)||0;
-  else if(d.spct){const[ci,si]=d.spct.split('|');const s=INV().cats.find(x=>x.id===ci)?.subs.find(x=>x.id===si);if(!s)return;s.pct=num(t.value)||0}
+  if((d.cpct||d.spct)&&unread(t.value.replace('%',''))){toast(unreadMsg(t.value));setTimeout(()=>render(1));return}
+  if(d.cpct&&(c=INV().cats.find(x=>x.id===d.cpct)))c.pct=pctOf(t);
+  else if(d.spct){const[ci,si]=d.spct.split('|');const s=INV().cats.find(x=>x.id===ci)?.subs.find(x=>x.id===si);if(!s)return;s.pct=pctOf(t)}
   else if(d.cname&&(c=INV().cats.find(x=>x.id===d.cname)))c.name=t.value.trim()||c.name;
   else if(d.sname){const[ci,si]=d.sname.split('|');const s=INV().cats.find(x=>x.id===ci)?.subs.find(x=>x.id===si);if(!s)return;s.name=t.value.trim()||s.name}
   else return;put();setTimeout(()=>render(1))});
+const showBtn=()=>{const b=$('#s-show');b.setAttribute('aria-pressed',showcase);b.textContent=showcase?'Showcase Mode: On':'Showcase Mode'};showBtn();
+$('#s-show').onclick=()=>{showcase=!showcase;localStorage.setItem('bi-showcase',showcase?'1':'0');document.documentElement.classList.toggle('showcase',showcase);showBtn();
+  if(location.hash==='#income'&&document.querySelector('form.job[data-dirty]')){needR=true;if(showcase)maskMoney(app)}else render(1);toast(showcase?'Showcase mode on: dollar amounts and share counts are hidden':'Showcase mode off')};
 const ddlg=$('#ddlg'),df=$('#df');
 function openDep(gid){const G=gTops();if(!G.length){toast('Add a goal first');return}
   const opts=G.map(g=>`<option value="${esc(g.id)}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`+gKids(g).map(k=>`<option value="${esc(k.id)}" ${k.id===gid?'selected':''}>   ${esc(g.name)} › ${esc(k.name)}</option>`).join('')).join('');
@@ -595,7 +664,7 @@ function openDep(gid){const G=gTops();if(!G.length){toast('Add a goal first');re
   <div class="acts"><span></span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-dcancel>Cancel</button></span></div>`;
   $('#d-acct').oninput=()=>{$('#d-shf').hidden=!pxOf($('#d-acct').value)};$('#d-acct').oninput();ddlg.showModal();$('#d-amt').focus()}
 df.addEventListener('click',e=>{if(e.target.matches('[data-dcancel]'))ddlg.close()});
-df.addEventListener('submit',e=>{e.preventDefault();const a=num($('#d-amt').value);if(!a){toast('Enter an amount');return}const k=+$('#d-k').value;
+df.addEventListener('submit',e=>{e.preventDefault();const a=cents(num($('#d-amt').value));if(!a){toast('Enter an amount');return}const k=+$('#d-k').value;
   SV().tx.push({id:'t'+uid(),goal:$('#d-goal').value,date:$('#d-date').value||today(),amt:Math.abs(a)*k,acct:$('#d-acct').value.trim(),note:$('#d-note').value.trim(),...(!$('#d-shf').hidden&&num($('#d-sh').value)?{acct:$('#d-acct').value.trim().toUpperCase(),qty:Math.abs(num($('#d-sh').value))*k}:{})});
   put();ddlg.close();render();toast((k<0?'Withdrawal':'Deposit')+' of '+fmt(Math.abs(a))+' logged')});
 
@@ -630,11 +699,11 @@ function openBill(id,parent){edId=id;delArm=false;const b=id?S.bills[id]:{name:'
 const remHelp=()=>{$('#f-remh').hidden=!bf.querySelector('.rr')};
 bf.addEventListener('input',checkDue);
 function saveBill(e){e.preventDefault();const name=$('#f-name').value.trim();if(!name)return;
-  const b=edId?clone(S.bills[edId]):{id:'b'+uid(),order:Math.max(0,...all().map(x=>x.order||0))+1,amts:[]};
+  const b=S.bills[edId]?clone(S.bills[edId]):{id:edId||'b'+uid(),order:Math.max(0,...all().map(x=>x.order||0))+1,amts:[]};
   Object.assign(b,{name,pay:$('#f-pay').value.trim(),due:$('#f-due').value.trim(),note:$('#f-note').value.trim(),group:$('#f-isg').checked,parent:$('#f-isg').checked?null:($('#f-grp').value||null),start:$('#f-start').value||null,end:$('#f-end').value||null});
   if(!b.group&&isMan(b.pay)&&dayOf(b.due))b.due=ordinal(dayOf(b.due));
   const R=readRems(b.rem);if(R.length)b.rem=R;else delete b.rem;
-  if(!b.group){const a=num($('#f-amt').value)??0,from=(edId?$('#f-from').value:'')||b.start||P;if(!b.amts.length||rateAt(b.amts,from,'amt')!==a)b.amts=b.amts.filter(r=>r.from!==from).concat({from,amt:a})}
+  if(!b.group){const a=cents(num($('#f-amt').value))??0,from=(edId?$('#f-from').value:'')||b.start||P;if(!b.amts.length||rateAt(b.amts,from,'amt')!==a)b.amts=b.amts.filter(r=>r.from!==from).concat({from,amt:a})}
   S.bills[b.id]=b;B.bill(b);dlg.close();render();toast('Saved '+name)}
 bf.addEventListener('submit',saveBill);
 document.querySelectorAll('dialog').forEach(D=>D.addEventListener('mousedown',e=>{if(e.target!==D)return;const r=D.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)D.close()}));
@@ -655,6 +724,9 @@ bf.addEventListener('click',e=>{const t=e.target;
     const b=S.bills[edId];kids(b).forEach(c=>{const n={...c,parent:null};S.bills[c.id]=n;B.bill(n)});delete S.bills[edId];B.del(edId);dlg.close();render();toast('Deleted '+b.name)}});
 
 /* ---------- events ---------- */
+document.addEventListener('submit',e=>{const i=[...e.target.querySelectorAll('input[inputmode=decimal]')].find(i=>i.offsetParent&&unread(i.matches('.sp,.pct')?i.value.replace('%',''):i.value));if(!i)return;
+  e.preventDefault();e.stopImmediatePropagation();i.setCustomValidity(unreadMsg(i.value));i.reportValidity()},true);
+document.addEventListener('input',e=>{(e.target.form?.querySelectorAll('input[inputmode=decimal]')||[]).forEach(i=>i.setCustomValidity(''))},true);
 const gate=()=>{if(!S.ready){toast('Still loading your data — try again in a moment');return false}return true};
 app.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.rem){if(!gate())return;const[id,rid]=d.rem.split('|'),b=S.bills[id],r=b?.rem?.find(x=>x.id===rid);if(!r)return;if(d.act==='hide')r.hid=today();else r.done=today();B.bill(b);render();toast(d.act==='hide'?'Hidden until tomorrow':'Reminder dismissed')}
@@ -664,20 +736,23 @@ app.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return
   else if(d.goto){P=d.goto;location.hash='#bills'}
   else if('csv' in d){const L=[['Month','Bill','Group','Amount','Paid','Payment','Due','Note']];histMonths().reverse().forEach(m=>leaves(m).forEach(b=>L.push([m,b.name,S.bills[b.parent]?.name||'',amt(b,m),isPaid(b,m)?'yes':'',b.pay,b.due,b.note])));
     navigator.clipboard.writeText(L.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n')).then(()=>toast('Copied — paste into Excel'),()=>toast('Copy was blocked by the browser'))}
-  else if('addjob' in d){if(!gate())return;S.prof.jobs.push({id:'j'+uid(),name:'Job '+(S.prof.jobs.length+1),sched:'bi',rates:[{from:curM,net:0}],anchor:''});B.prof();render()}
-  else if(d.deljob){if(!gate())return;if(t.dataset.arm!=='1'){t.dataset.arm='1';t.textContent='Click Again to Remove';return}S.prof.jobs=S.prof.jobs.filter(j=>j.id!==d.deljob);B.prof();render()}});
+  else if('addjob' in d){if(!gate())return;S.prof.jobs.push({id:'j'+uid(),name:'Job '+(S.prof.jobs.length+1),sched:'bi',rates:[{from:curM,net:0}],anchor:'',start:curM});B.prof();render()}
+  else if('endjob' in d){const f=t.closest('form');f.elements.end.value=curM;f.elements.end.dispatchEvent(new Event('input',{bubbles:true}));toast('Last month set. Press Save Changes to keep it.')}
+  else if(d.deljob){if(!gate())return;if(t.dataset.arm!=='1'){t.dataset.arm='1';t.textContent='Click Again to Delete From Every Month';return}S.prof.jobs=S.prof.jobs.filter(j=>j.id!==d.deljob);B.prof();render()}});
 app.addEventListener('change',e=>{const t=e.target,d=t.dataset;
   if(t.id==='sort'){sortBy=t.value;localStorage.setItem('bi-sort',sortBy);render();return}
   if(t.name==='sched'){t.closest('form').dataset.s=t.value;return}
   if(!d.paid&&!d.amt&&d.extra==null&&d.memo==null&&t.name!=='mode')return;
   if(!gate()){render();return}
+  if((d.amt||d.extra!=null)&&unread(t.value)){toast(unreadMsg(t.value));setTimeout(()=>render(1));return}
   if(d.paid){const[m,id]=d.paid.split('|'),b=S.bills[id];(b.group?kids(b).filter(c=>active(c,m)):[b]).forEach(c=>mItem(m,c.id).paid=t.checked);saveMonth(m);if(t.closest('.pd'))toast(`${b.name} marked paid for ${mName(m)}`);render()}
-  else if(d.amt){const[m,id]=d.amt.split('|'),v=num(t.value),it=mItem(m,id),base=rateAt(S.bills[id].amts,m,'amt');if(v==null||v===base)delete it.amt;else it.amt=v;saveMonth(m);setTimeout(()=>render(1))}
-  else if(d.extra!=null){const v=num(t.value);(S.months[d.extra]||(S.months[d.extra]={items:{}})).extra=v||0;saveMonth(d.extra);setTimeout(()=>render(1))}
+  else if(d.amt){const[m,id]=d.amt.split('|'),v=cents(num(t.value)),it=mItem(m,id),base=rateAt(S.bills[id].amts,m,'amt');if(v==null||v===base)delete it.amt;else it.amt=v;saveMonth(m);setTimeout(()=>render(1))}
+  else if(d.extra!=null){const v=cents(num(t.value));(S.months[d.extra]||(S.months[d.extra]={items:{}})).extra=v||0;saveMonth(d.extra);setTimeout(()=>render(1))}
   else if(d.memo!=null){(S.months[d.memo]||(S.months[d.memo]={items:{}})).memo=t.value.trim();saveMonth(d.memo)}
   else if(t.name==='mode'){S.prof.mode=t.value;B.prof();render()}});
 app.addEventListener('submit',e=>{e.preventDefault();if(!gate())return;const f=e.target,j=S.prof.jobs.find(x=>x.id===f.dataset.job);if(!j)return;const g=n=>f.elements[n].value;
-  delete f.dataset.dirty;const net=num(g('net'))??0,from=g('from')||curM;Object.assign(j,{name:g('name').trim()||j.name,sched:g('sched')==='semi'?'semi':'bi',anchor:g('anchor'),d1:+g('d1')||15,d2:+g('d2')||31,bonus:num(g('bonus'))||0,bonusMonth:+g('bm')||0});
+  if(g('start')&&g('end')&&g('end')<g('start')){toast('The last month is before the first month');return}
+  delete f.dataset.dirty;const net=cents(num(g('net')))??0,from=g('from')||curM;Object.assign(j,{name:g('name').trim()||j.name,sched:g('sched')==='semi'?'semi':'bi',anchor:g('anchor'),d1:+g('d1')||15,d2:+g('d2')||31,bonus:cents(num(g('bonus')))||0,bonusMonth:+g('bm')||0,start:g('start')||'',end:g('end')||''});
   j.rates=j.rates||[];if(!j.rates.length||rateAt(j.rates,from,'net')!==net)j.rates=j.rates.filter(r=>r.from!==from).concat({from,net});
   B.prof();document.activeElement?.blur();render();toast('Saved '+j.name)});
 app.addEventListener('input',e=>{if(e.target.matches('textarea[data-memo]')){e.target.style.height='auto';e.target.style.height=Math.max(70,e.target.scrollHeight+2)+'px'}
