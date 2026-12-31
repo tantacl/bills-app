@@ -109,6 +109,8 @@ table.inv.ed .grp td:first-child{white-space:normal}table.inv.ed .grp .nmi{width
 table.al .bar7{width:15%}table.al .hin{width:17%;min-width:150px}table.al td.hin{font-size:14px}.hi{white-space:nowrap}
 th.hs button{all:unset;box-sizing:border-box;cursor:pointer;color:inherit;font:inherit;display:inline-flex;align-items:center;gap:4px;min-height:32px;white-space:nowrap}th.hs button:hover,th.hs:not([aria-sort=none]) button{color:#fff}th.hs button:focus-visible{outline:2px solid var(--sky);outline-offset:3px;border-radius:4px}th.hs i{font-style:normal;font-size:10px;width:10px}th.hs.m button{flex-direction:row-reverse}
 @media(max-width:600px){th.hs button{min-height:48px}table.al .bar7{min-width:120px}table.al th.hin{width:auto}}
+.tots{display:flex;flex-wrap:wrap;gap:4px 32px;margin:0 0 16px;font-size:14px;color:var(--mut)}.tots b{color:var(--ink);font-weight:600;font-size:16px;margin:0 2px}
+.goal .gh h3{font-size:20px}.mvs{display:flex;gap:6px;flex:none}.mv{min-width:44px;padding:0}.mv:disabled{opacity:.3;cursor:default}@media(max-width:740px){.goal .gh .mv span{display:inline-block;transform:rotate(90deg)}.tots{display:grid;gap:4px}}
 /* sweep: ledger header stays visible while scrolling on wider screens */
 @media(min-width:1000px){.lw{overflow:visible}.lw .led thead th{position:sticky;top:0;z-index:2;background:var(--p);box-shadow:0 1px 0 var(--ln)}.led th:first-child{width:27%}}
 .yrs .big{font-size:clamp(28px,3vw,38px)}.yrs .big+.lab{margin-bottom:8px}
@@ -121,7 +123,7 @@ table.inv .grp td:first-child{white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.trk i{transition:none}}
 </style></head><body>
 <div class="wrap">
-<header><h1>Bills &amp; Income<span class="ver">v2.11</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
+<header><h1>Bills &amp; Income<span class="ver">v2.12</span><img class="hico" src="icons/header-octopus.svg" alt=""></h1>
 <nav><a href="#bills">Bills</a><a href="#history">History</a><a href="#income">Income</a><a href="#savings">Savings</a><a href="#investments">Investments</a><a href="#kids">Kids</a></nav></header>
 <div id="sync"><span id="sst">Starting…</span><span class="sb">
 <button class="sm ghost" id="s-show" aria-pressed="false" title="Hide dollar amounts and share counts so you can show the app to others">Showcase Mode</button>
@@ -470,29 +472,37 @@ function gPlan(g){const sv=gSaved(g),tg=gTarget(g),left=Math.max(0,tg-sv),pc3=pa
   else if(tg&&g.due){const ml=mDiff(curM,g.due)+1;plan=ml>0?`Save <b>${fmt(left/ml)}</b> a month to reach it by ${mName(g.due)} (${ml} month${ml>1?'s':''} left)${pc3>0?(pc3>=left/ml?' — <b class="ok">on track</b>':' — <b class="neg">behind pace</b>'):''}`:`Target date ${mName(g.due)} has passed — ${fmt(left)} to go`}
   if(tg&&left>0&&pc3>0)eta=`At your pace over the last 3 months (${fmt(pc3)} a month), you’ll reach it in ${mName(addM(curM,Math.ceil(left/pc3)))}.`;
   return {sv,tg,left,plan,eta}}
+let gOrd=false;const actOpen=new Set();
+const gSibs=g=>gTops().includes(g)?gTops():gKids(SV().goals.find(x=>x.id===g.parent));
+function mvBtns(g,kid){const L=gSibs(g),i=L.indexOf(g),b=(n,ic,w,off)=>`<button class="mv" data-gmv="${n}|${esc(g.id)}" aria-label="Move ${esc(g.name)} ${w}" ${off?'disabled':''}><span>${ic}</span></button>`;
+  return `<span class="mvs">${b(-1,kid?'↑':'←','earlier',i===0)}${b(1,kid?'↓':'→','later',i===L.length-1)}</span>`}
+function moveGoal(id,n){const g=SV().goals.find(x=>x.id===id);if(!g)return;const L=gSibs(g),i=L.indexOf(g),j=i+n;if(j<0||j>=L.length)return;
+  let O=L.map(x=>x.order);if(O.some(x=>x==null)||new Set(O).size<O.length)O=L.map((_,k)=>k+1);
+  L.splice(j,0,L.splice(i,1)[0]);L.forEach((x,k)=>x.order=O[k]);put();
+  const at=()=>app.querySelector(`[data-gmv="${n}|${id}"]`),y=at()?.getBoundingClientRect().top;render(1);const b=at();if(!b)return;
+  scrollBy(0,b.getBoundingClientRect().top-y);(b.disabled?b.parentNode.querySelector('button:not(:disabled)'):b)?.focus({preventScroll:true})}
+app.addEventListener('toggle',e=>{const k=e.target.dataset?.act;if(k)actOpen[e.target.open?'add':'delete'](k)},true);
 function gCard(g){const {sv,tg,plan,eta}=gPlan(g),pc=tg?Math.max(0,Math.min(100,sv/tg*100)):0,K=gKids(g),ids=new Set(gIds(g)),name=id=>SV().goals.find(x=>x.id===id)?.name||'';
   const ac={};SV().tx.filter(x=>ids.has(x.goal)).forEach(x=>{const k=(x.acct||'').trim()||'Not specified';ac[k]=(ac[k]||0)+txVal(x)});
   const acs=Object.entries(ac).filter(([,v])=>Math.abs(v)>=0.005);
   const tx=SV().tx.filter(x=>ids.has(x.goal)).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0);
-  return `<div class="card goal"><div class="gh"><h3>${esc(g.name)}</h3><button class="sm" data-gedit="${esc(g.id)}">Edit</button></div>
+  return `<div class="card goal"><div class="gh"><h3>${esc(g.name)}</h3>${gOrd?mvBtns(g):`<button class="sm" data-gedit="${esc(g.id)}">Edit</button>`}</div>
   <div class="big">${fmt(sv)}</div><div class="lab" style="margin:0">${tg?'of '+fmt(tg)+' · '+Math.round(pc)+'%':'no target set'}${g.due?' · by '+mName(g.due):''}</div>
   ${tg?`<div class="trk inc"><i style="width:${pc}%"></i></div>`:''}${plan?`<p class="st">${plan}</p>`:''}${eta?`<p class="st">${eta}</p>`:''}
   ${acs.length?`<p class="st">Kept in: ${acs.map(([k,v])=>`${esc(k)} <b class="num">${fmt(v)}</b>`).join(' · ')}</p>`:''}${heldLine(new Set([g.id]))}${g.note?`<div class="note">${esc(g.note)}</div>`:''}
-  ${K.length?`<div class="kids">${K.map(k=>{const p=gPlan(k),kp=p.tg?Math.max(0,Math.min(100,p.sv/p.tg*100)):0;return `<div class="kid"><div class="kh"><span>${esc(k.name)}</span><span class="num">${fmt(p.sv)}${p.tg?' of '+fmt(p.tg):''}</span><button class="sm" data-gedit="${esc(k.id)}">Edit</button></div>${p.tg?`<div class="trk inc mini"><i style="width:${kp}%"></i></div>`:''}${heldLine(new Set(gIds(k)))}${k.note?`<div class="note">${esc(k.note)}</div>`:''}</div>`}).join('')}</div>`:''}
+  ${K.length?`<div class="kids">${K.map(k=>{const p=gPlan(k),kp=p.tg?Math.max(0,Math.min(100,p.sv/p.tg*100)):0;return `<div class="kid"><div class="kh"><span>${esc(k.name)}</span><span class="num">${fmt(p.sv)}${p.tg&&!gOrd?' of '+fmt(p.tg):''}</span>${gOrd?mvBtns(k,1):`<button class="sm" data-gedit="${esc(k.id)}">Edit</button>`}</div>${p.tg?`<div class="trk inc mini"><i style="width:${kp}%"></i></div>`:''}${heldLine(new Set(gIds(k)))}${k.note?`<div class="note">${esc(k.note)}</div>`:''}</div>`}).join('')}</div>`:''}
   <div class="gacts"><button class="sm" data-dep="${esc(g.id)}">Log a Deposit</button></div>
-  ${tx.length?`<details class="act"><summary>Activity (${tx.length})</summary><table>${tx.map(x=>`<tr><td class="num">${esc(dShow(x.date))}</td><td>${K.length&&x.goal!==g.id?esc(name(x.goal))+(x.note?' · ':''):''}${esc(x.note||'')}${x.qty?`<div class="tip">${fmtQ(Math.abs(x.qty))} shares · ${fmt(Math.abs(x.amt))} ${x.amt<0?'taken out':'put in'}</div>`:''}</td><td>${esc(x.acct||'')}</td><td class="num ${x.amt<0?'neg':''}" style="text-align:right">${fmt(txVal(x))}</td><td style="text-align:right"><button class="sm" data-tdel="${esc(x.id)}" aria-label="Delete this entry">✕</button></td></tr>`).join('')}</table></details>`:''}</div>`}
+  ${tx.length?`<details class="act" data-act="${esc(g.id)}" ${actOpen.has(g.id)?'open':''}><summary>Activity (${tx.length})</summary><table>${tx.map(x=>`<tr><td class="num">${esc(dShow(x.date))}</td><td>${K.length&&x.goal!==g.id?esc(name(x.goal))+(x.note?' · ':''):''}${esc(x.note||'')}${x.qty?`<div class="tip">${fmtQ(Math.abs(x.qty))} shares · ${fmt(Math.abs(x.amt))} ${x.amt<0?'taken out':'put in'}</div>`:''}${x.acct?`<div class="tip">${esc(x.acct)}</div>`:''}</td><td class="num ${x.amt<0?'neg':''}" style="text-align:right">${fmt(txVal(x))}</td><td style="text-align:right"><button class="sm" data-tedit="${esc(x.id)}" aria-label="Edit the ${esc(dShow(x.date))} entry">Edit</button></td></tr>`).join('')}</table></details>`:''}</div>`}
 /* Savings entries kept in a holding can outgrow it, for example after you sell shares that a goal still counts. */
 function overHeld(){if(!SCH)return[];const pf=PF;PF='me';const H=holdings();PF=pf;const T={};
   SV().tx.forEach(x=>{const k=(x.acct||'').trim().toLowerCase();if(k){const o=T[k]||(T[k]={name:x.acct.trim(),qty:0,val:0,ids:new Set()});o.qty+=+x.qty||0;o.val+=txVal(x);o.ids.add(x.goal)}});
   return Object.entries(T).map(([k,o])=>({...o,h:H.find(h=>earKey(h).toLowerCase()===k)})).filter(o=>o.h?(o.h.qty!=null&&o.qty>o.h.qty+.001)||o.val>o.h.value*1.01+1:o.qty>.001)}
 function overCard(){const L=overHeld();if(!L.length)return '';const G=SV().goals;
-  return `<section class="card pd" aria-label="Savings that don’t match your holdings"><h3>Savings count more than you hold</h3><p class="tip" style="margin:0 0 8px">If you sold some, delete the entry under the goal’s Activity or log a withdrawal, so your totals are right. If you just bought some, this clears after the next Schwab update.</p>${L.map(o=>{const q=o.qty>.001&&(!o.h||o.qty>(o.h.qty||0)+.001);
+  return `<section class="card pd" aria-label="Savings that don’t match your holdings"><h3>Savings count more than you hold</h3><p class="tip" style="margin:0 0 8px">If you sold some, edit or delete the entry under the goal’s Activity or log a withdrawal, so your totals are right. If you just bought some, this clears after the next Schwab update.</p>${L.map(o=>{const q=o.qty>.001&&(!o.h||o.qty>(o.h.qty||0)+.001);
     return `<div class="pdr" style="cursor:default"><span class="w"><span class="nm">${esc(o.name)}</span><span class="tip">${esc([...o.ids].map(id=>G.find(g=>g.id===id)?.name).filter(Boolean).join(', '))}</span></span><span style="text-align:right">${q?`Goals count <b class="num">${fmtQ(o.qty)}</b> shares; you hold <b class="num">${fmtQ(o.h?.qty||0)}</b>`:`Goals count <b class="num">${fmt(o.val)}</b>; you hold <b class="num">${fmt(o.h.value)}</b>`}</span></div>`}).join('')}</section>`}
 function vSav(){const G=gTops(),tot=G.reduce((s,g)=>s+gSaved(g),0),tt=G.reduce((s,g)=>s+gTarget(g),0),mon=SV().tx.filter(x=>!x.start&&x.date.slice(0,7)===curM).reduce((s,x)=>s+(+x.amt||0),0);
-  return `<div class="bar"><p class="lab" style="margin:0">Money set aside for each goal. Log a deposit whenever you move money into savings.</p><div class="per"><button data-dep="">Log a Deposit</button><button class="pri" data-gnew>+ Add Goal</button></div></div>
-  ${overCard()}<div class="strip"><div class="card"><h3>Total saved</h3><div class="big">${fmt(tot)}</div><div class="lab">across ${G.length} goal${G.length===1?'':'s'}</div></div>
-  <div class="card"><h3>All targets</h3><div class="big" style="color:#fff">${fmt(tt)}</div><div class="lab">${tt?Math.round(tot/tt*100)+'% of the way there':'set a target on each goal'}</div></div>
-  <div class="card yr"><h3>Saved in ${mName(curM,1)}</h3><div class="big ${mon<0?'neg':''}">${fmt(mon)}</div><div class="lab">deposits minus withdrawals</div></div></div>
+  return `<div class="bar"><p class="lab" style="margin:0">Money set aside for each goal. Log a deposit whenever you move money into savings.</p><div class="per">${SV().goals.length>1?`<button data-gord aria-pressed="${gOrd}">${gOrd?'Done Reordering':'Reorder Goals'}</button>`:''}<button data-dep="">Log a Deposit</button><button class="pri" data-gnew>+ Add Goal</button></div></div>
+  ${overCard()}<div class="tots"><span>Total saved <b class="num">${fmt(tot)}</b>${tt?` of ${fmt(tt)} in targets · ${Math.round(tot/tt*100)}%`:''}</span><span title="Deposits minus withdrawals">Saved in ${mName(curM,1)} <b class="num ${mon<0?'neg':''}">${fmt(mon)}</b></span></div>
   <datalist id="accts">${acctList().map(a=>`<option value="${esc(a)}">`).join('')}</datalist>
   <div class="goals">${G.map(gCard).join('')||'<p class="empty">No savings goals yet. Use “+ Add Goal” to start one.</p>'}</div>`}
 const gdlg=$('#gdlg'),gf=$('#gf');let gId=null,gArm=false;
@@ -641,8 +651,8 @@ if(!ghOn())idb('readonly',s=>s.get('schwab')).then(h=>{if(h){schH=h;loadSch(fals
 document.addEventListener('pointerdown',e=>{if(schH&&!SCH&&!(fh&&!fileOK)&&(location.hash==='#investments'||e.target.closest('a[href="#investments"]'))&&!e.target.closest('[data-schlink],[data-schload]'))loadSch(true)});
 app.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.hs){hSort={k:d.hs,d:hSort.k===d.hs?-hSort.d:HS[d.hs].num?-1:1};localStorage.setItem('bi-hsort',JSON.stringify(hSort));render(1);app.querySelector(`[data-hs="${d.hs}"]`)?.focus({preventScroll:true});return}
-  if('gnew' in d)openGoal(null);else if('dep' in d)openDep(d.dep);else if(d.gedit)openGoal(d.gedit);
-  else if(d.tdel){if(d.arm!=='1'){d.arm='1';b.textContent='Delete?';return}SV().tx=SV().tx.filter(x=>x.id!==d.tdel);put();render();toast('Entry deleted')}
+  if('gord' in d){gOrd=!gOrd;render(1);app.querySelector('[data-gord]')?.focus({preventScroll:true})}else if(d.gmv){const[n,id]=d.gmv.split('|');moveGoal(id,+n)}else if('gnew' in d)openGoal(null);else if('dep' in d)openDep(d.dep);else if(d.gedit)openGoal(d.gedit);
+  else if(d.tedit){const x=SV().tx.find(x=>x.id===d.tedit);if(x)openDep(x.goal,x)}
   else if('schlink' in d){try{const[h]=await showOpenFilePicker({types:[{description:'Schwab data',accept:{'application/json':['.json']}}]});schH=h;await schSet(h);await loadSch(true)}catch(err){if(err?.name!=='AbortError')toast('Could not open that file')}}
   else if('schload' in d)loadSch(true);
   else if('accts' in d)openAccts();
@@ -668,20 +678,25 @@ const showBtn=()=>{const b=$('#s-show');b.setAttribute('aria-pressed',showcase);
 $('#s-show').onclick=()=>{showcase=!showcase;localStorage.setItem('bi-showcase',showcase?'1':'0');document.documentElement.classList.toggle('showcase',showcase);showBtn();
   if(location.hash==='#income'&&document.querySelector('form.job[data-dirty]')){needR=true;if(showcase)maskMoney(app)}else render(1);toast(showcase?'Showcase mode on: dollar amounts and share counts are hidden':'Showcase mode off')};
 const ddlg=$('#ddlg'),df=$('#df');
-function openDep(gid){const G=gTops();if(!G.length){toast('Add a goal first');return}
+let dX=null,dArm=false;
+function openDep(gid,x){dX=x||null;dArm=false;const G=gTops();if(!G.length){toast('Add a goal first');return}
   const opts=G.map(g=>`<option value="${esc(g.id)}" ${g.id===gid?'selected':''}>${esc(g.name)}</option>`+gKids(g).map(k=>`<option value="${esc(k.id)}" ${k.id===gid?'selected':''}>   ${esc(g.name)} › ${esc(k.name)}</option>`).join('')).join('');
-  df.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">Log a deposit</h2>
-  <div class="two"><div class="f"><label for="d-k">Type</label><select id="d-k"><option value="1">Deposit</option><option value="-1">Withdrawal</option></select></div><div class="f"><label for="d-amt">Amount</label><input id="d-amt" inputmode="decimal" placeholder="$0" required></div></div>
+  df.innerHTML=`<h2 style="margin:0;font-weight:300;font-size:30px">${x?'Edit entry':'Log a deposit'}</h2>
+  <div class="two"><div class="f"><label for="d-k">Type</label><select id="d-k"><option value="1">Deposit</option><option value="-1" ${x?.amt<0?'selected':''}>Withdrawal</option></select></div><div class="f"><label for="d-amt">Amount</label><input id="d-amt" inputmode="decimal" placeholder="$0" value="${x?Math.abs(x.amt):''}" required>${x?.qty?'<span class="tip">What you put in, not today’s value.</span>':''}</div></div>
   <div class="f"><label for="d-goal">Goal</label><select id="d-goal">${opts}</select></div>
-  <div class="two"><div class="f"><label for="d-acct">Kept in</label><input id="d-acct" list="accts" value="SGOV" placeholder="e.g. SGOV"></div><div class="f"><label for="d-date">Date</label><input id="d-date" type="date" value="${today()}"></div></div>
-  <div class="f" id="d-shf" hidden><label for="d-sh">Shares (optional)</label><input id="d-sh" inputmode="decimal" placeholder="e.g. 50"><span class="tip">Fill this in and the value follows the fund’s Schwab price. Leave it blank to keep a fixed dollar amount.</span></div>
-  <div class="f"><label for="d-note">Note (optional)</label><input id="d-note"></div>
-  <div class="acts"><span></span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-dcancel>Cancel</button></span></div>`;
-  $('#d-acct').oninput=()=>{$('#d-shf').hidden=!pxOf($('#d-acct').value)};$('#d-acct').oninput();ddlg.showModal();$('#d-amt').focus()}
-df.addEventListener('click',e=>{if(e.target.matches('[data-dcancel]'))ddlg.close()});
+  <div class="two"><div class="f"><label for="d-acct">Kept in</label><input id="d-acct" list="accts" value="${x?esc(x.acct||''):'SGOV'}" placeholder="e.g. SGOV"></div><div class="f"><label for="d-date">Date</label><input id="d-date" type="date" value="${x?esc(x.date):today()}" required></div></div>
+  <div class="f" id="d-shf" hidden><label for="d-sh">Shares (optional)</label><input id="d-sh" inputmode="decimal" placeholder="e.g. 50" value="${x?.qty?Math.abs(x.qty):''}"><span class="tip">Fill this in and the value follows the fund’s Schwab price. Leave it blank to keep a fixed dollar amount.</span></div>
+  <div class="f"><label for="d-note">Note (optional)</label><input id="d-note" value="${x?esc(x.note||''):''}"></div>
+  <div class="acts"><span>${x?'<button type="button" class="dang" data-ddel>Delete Entry</button>':''}</span><span style="display:flex;gap:8px"><button class="pri" type="submit">Save</button><button type="button" data-dcancel>Cancel</button></span></div>`;
+  $('#d-acct').oninput=()=>{const v=$('#d-acct').value;$('#d-shf').hidden=!pxOf(v)&&!(x?.qty&&v.trim().toUpperCase()===String(x.acct).toUpperCase())};$('#d-acct').oninput();ddlg.showModal();if(!x)$('#d-amt').focus()}
+df.addEventListener('click',e=>{const t=e.target;if(t.matches('[data-dcancel]'))ddlg.close();
+  if(t.matches('[data-ddel]')&&dX){if(!dArm){dArm=true;t.textContent='Click Again to Delete';return}SV().tx=SV().tx.filter(x=>x.id!==dX.id);put();ddlg.close();render();toast('Entry deleted')}});
 df.addEventListener('submit',e=>{e.preventDefault();const a=cents(num($('#d-amt').value));if(!a){toast('Enter an amount');return}const k=+$('#d-k').value;
-  SV().tx.push({id:'t'+uid(),goal:$('#d-goal').value,date:$('#d-date').value||today(),amt:Math.abs(a)*k,acct:$('#d-acct').value.trim(),note:$('#d-note').value.trim(),...(!$('#d-shf').hidden&&num($('#d-sh').value)?{acct:$('#d-acct').value.trim().toUpperCase(),qty:Math.abs(num($('#d-sh').value))*k}:{})});
-  put();ddlg.close();render();toast((k<0?'Withdrawal':'Deposit')+' of '+fmt(Math.abs(a))+' logged')});
+  const shOn=!$('#d-shf').hidden,shT=$('#d-sh').value.trim(),q=shOn&&shT?Math.abs(num(shT)||0):0;if(shOn&&shT&&!q){toast('Enter the number of shares, or leave it blank');return}
+  const ac=$('#d-acct').value.trim(),v={goal:$('#d-goal').value,date:$('#d-date').value||dX?.date||today(),amt:Math.abs(a)*k,acct:q?ac.toUpperCase():ac,note:$('#d-note').value.trim()};
+  if(dX){let x=SV().tx.find(x=>x.id===dX.id);if(!x)SV().tx.push(x={...dX});Object.assign(x,v);if(q)x.qty=q*k;else delete x.qty}
+  else SV().tx.push({id:'t'+uid(),...v,...(q?{qty:q*k}:{})});
+  put();ddlg.close();render();toast(dX?'Entry saved':(k<0?'Withdrawal':'Deposit')+' of '+fmt(Math.abs(a))+' logged')});
 
 /* ---------- bill dialog ---------- */
 const dlg=$('#dlg'),bf=$('#bf');let edId=null,delArm=false;
